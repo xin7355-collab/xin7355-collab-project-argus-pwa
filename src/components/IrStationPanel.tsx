@@ -689,7 +689,7 @@ function IrStationPanelOpen() {
                       {label}
                     </label>
                   ))}
-                  <Row label="查多遠" note="越遠資料越多、越慢；城鎮裡 3 公里約要十幾秒。">
+                  <Row label="查多遠" note="越遠資料越多、越慢。第一次向 OpenStreetMap 要，公共伺服器實測常等 40 秒到 1 分鐘；抓過的地方存在手機裡 30 天，之後不用等、沒訊號也能算。">
                     <select value={settings.obstacleKm} onChange={(e) => setIrSettings({ obstacleKm: Number(e.target.value) })} className={inputCls}>
                       {IR_OBSTACLE_KM.map((v) => (
                         <option key={v} value={v}>
@@ -732,7 +732,9 @@ function IrStationPanelOpen() {
             <div className="flex flex-col gap-3">
               {!coverage && (
                 <div className="rounded-xl border border-slate-700 bg-slate-900/40 p-3 text-sm leading-relaxed text-slate-300">
-                  {stations.length ? '還沒算過。按下面「計算涵蓋與盲區」，約幾秒到十幾秒（要連網抓地形與建物；看過的地方之後離線也能算地形）。' : '先到「📍 站台」新增至少一座站台。'}
+                  {stations.length
+                    ? '還沒算過。按下面「計算涵蓋與盲區」：先用地形算，一兩秒就畫好；建物、樹林第一次要向 OpenStreetMap 抓（常等 40 秒到 1 分鐘），抓到會自動更新。'
+                    : '先到「📍 站台」新增至少一座站台。'}
                 </div>
               )}
               {coverage && result && (
@@ -769,6 +771,13 @@ function IrStationPanelOpen() {
                             </span>
                           </div>
                         ))}
+                      </div>
+                    )}
+                    {coverage.osmPending.length > 0 && (
+                      <div className="mt-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-xs text-sky-200">
+                        {busy
+                          ? `⏳ 現在看到的是只算地形的一版；${coverage.osmPending.join('、')}的建物、樹林還在抓，抓到會自動更新。`
+                          : `這一版只算了地形（${coverage.osmPending.join('、')}的建物、樹林沒抓完）：再按一次「重新計算」。`}
                       </div>
                     )}
                     <div className="mt-2 text-xs text-slate-400">

@@ -11,6 +11,7 @@ import { dem, chooseZoom, tilesForBbox, type Bbox, type DemTile } from './dem'
 import { overpassQuery, type OsmElement } from './overpassClient'
 import { obstacleQuery, obstaclesFromElements, summarizeObstacles, metersPerDeg, type Obstacle, type ObstacleSummary, type ObstacleFlags } from './irObstacles'
 import { runIrJob, type IrJob, type IrJobOut, type ViewshedParams } from './viewshed'
+import { getCachedOsm, putCachedOsm } from './osmCache'
 import { stationDri, irTarget, irWeather, irContrast, irKFactor, type IrStation, type IrSettings, type DriResult } from './irStation'
 
 /** 算到多遠為止（m）：冷卻型長程機在乾冷天可以算出 50 公里，手機算不動、也沒意義（早就沉到地平線下）。 */
@@ -77,17 +78,40 @@ export function irInputsKey(stations: IrStation[], s: IrSettings): string {
   return JSON.stringify({ st: stations.filter((x) => !x.off), s: rest, live: s.weatherId === 'live' ? live : null })
 }
 
-// ── OSM 遮蔽物（記住最近三次，改預設高度不用重抓）────────────────────
+// ── OSM 遮蔽物 ────────────────────────────────────────────────
+//
+// 實測公共 Overpass 要等 41～55 秒（見 osmCache.ts）。所以分兩段：
+//   1. 只用「記憶體或手機裡存過的」OSM 資料，馬上算出一版（沒存過的站先只算地形）；
+//   2. 再到伺服器抓沒存過的，抓到存起來、重算一次。
+// 記憶體記最近三次（改預設高度不用重抓）；手機裡存 30 天（同一個地方之後不用等、沒訊號也能算）。
 
 const elementCache = new Map<string, OsmElement[]>()
 
-async function fetchElements(b: Bbox, f: ObstacleFlags, signal?: AbortSignal): Promise<OsmElement[]> {
-  const key = `${b.map((v) => v.toFixed(3)).join(',')}|${+f.buildings}${+f.trees}${+f.walls}`
-  const hit = elementCache.get(key)
-  if (hit) return hit
-  const els = await overpassQuery(obstacleQuery(b, f), { signal, timeoutMs: 60_000 })
+function elementKey(b: Bbox, f: ObstacleFlags): string {
+  return `${b.map((v) => v.toFixed(3)).join(',')}|${+f.buildings}${+f.trees}${+f.walls}`
+}
+
+function remember(key: string, els: OsmElement[]) {
   elementCache.set(key, els)
   while (elementCache.size > 3) elementCache.delete(elementCache.keys().next().value as string)
+}
+
+/** 只看存過的（記憶體、手機）；沒有回 null。 */
+async function cachedElements(b: Bbox, f: ObstacleFlags): Promise<OsmElement[] | null> {
+  const key = elementKey(b, f)
+  const hit = elementCache.get(key) ?? (await getCachedOsm<OsmElement[]>(key))
+  if (hit) remember(key, hit)
+  return hit
+}
+
+async function fetchElements(b: Bbox, f: ObstacleFlags, signal?: AbortSignal): Promise<OsmElement[]> {
+  const hit = await cachedElements(b, f)
+  if (hit) return hit
+  // 查詢本身給伺服器 90 秒；實測常要 40～55 秒，每台等 90 秒才換下一台
+  const els = await overpassQuery(obstacleQuery(b, f), { signal, timeoutMs: 90_000 })
+  const key = elementKey(b, f)
+  remember(key, els)
+  await putCachedOsm(key, els)
   return els
 }
 
@@ -192,6 +216,13 @@ export interface IrCoverage {
   obstacles: ObstacleSummary | null
   /** OSM 抓不到的站（站名＋原因）：這幾站只算了地形。 */
   obstacleErrors: string[]
+  /** 這一版先只算地形、建物樹林還在抓的站（站名）。 */
+  osmPending: string[]
+}
+
+export interface IrComputeOpts {
+  /** cache：只用存過的 OSM（沒存過的站先算地形）；fetch：沒存過的向伺服器抓。 */
+  osm: 'cache' | 'fetch'
 }
 
 export async function computeIrCoverage(
@@ -199,6 +230,7 @@ export async function computeIrCoverage(
   s: IrSettings,
   onProgress: (text: string) => void,
   signal?: AbortSignal,
+  opts: IrComputeOpts = { osm: 'fetch' },
 ): Promise<IrCoverage> {
   const runs = planIrRun(stations, s)
   if (!runs.length) throw new Error('沒有開著的站台：先在「站台」分頁新增，或把關掉的打開')
@@ -228,12 +260,23 @@ export async function computeIrCoverage(
   const f = obstacleFlags(s)
   const obstacles: Obstacle[] = []
   const obstacleErrors: string[] = []
+  const osmPending: string[] = []
   let anyObst = false
   for (const [k, r] of runs.entries()) {
     if (r.obstacleM <= 0) continue
-    onProgress(`向 OpenStreetMap 要建物、樹林、堤防（${k + 1}/${runs.length}）…資料多的地方要十幾秒`)
+    const b = stationBbox(r.params.lat, r.params.lng, r.obstacleM)
     try {
-      const els = await fetchElements(stationBbox(r.params.lat, r.params.lng, r.obstacleM), f, signal)
+      let els: OsmElement[] | null
+      if (opts.osm === 'cache') els = await cachedElements(b, f)
+      else {
+        onProgress(`向 OpenStreetMap 要建物、樹林、堤防（${k + 1}/${runs.length}）…公共伺服器常要等 40 秒到 1 分鐘`)
+        els = await fetchElements(b, f, signal)
+      }
+      if (!els) {
+        r.obstacleM = 0
+        osmPending.push(r.station.name)
+        continue
+      }
       obstacles.push(...obstaclesFromElements(els, { buildingM: s.buildingDefaultM, treeM: s.treeDefaultM }, f))
       anyObst = true
     } catch (e) {
@@ -253,5 +296,5 @@ export async function computeIrCoverage(
   const out = await runJob(job, onProgress, signal)
   onProgress('畫到地圖上')
   const imageUrl = await rgbaToUrl(out.image.rgba, out.image.w, out.image.h)
-  return { key, at: Date.now(), runs, out, imageUrl, obstacles: anyObst ? summarizeObstacles(obstacles) : null, obstacleErrors }
+  return { key, at: Date.now(), runs, out, imageUrl, obstacles: anyObst ? summarizeObstacles(obstacles) : null, obstacleErrors, osmPending }
 }
