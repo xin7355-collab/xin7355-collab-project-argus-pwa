@@ -1,0 +1,17 @@
+# 探測地形高程來源（手動觸發）：AWS 地形圖磚（CORS、地標高度）與 Open-Meteo 照座標數限流的實驗。
+# 只用公開地標座標、不讀任何 Secret；紀錄只印數字與標頭（公開 repo 的紀錄是公開的）。
+name: 探測地形高程來源
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node scripts/probe-dem.mjs
