@@ -114,10 +114,16 @@ export function RadarPanel() {
     let cancelled = false
     setElevBusy(true)
     elevation(la, ln)
-      .then((e) => { if (!cancelled && Number.isFinite(e as number)) setSiteElev(e as number) })
+      .then((e) => {
+        if (!cancelled && Number.isFinite(e as number)) setSiteElev(e as number)
+      })
       .catch(() => {})
-      .finally(() => { if (!cancelled) setElevBusy(false) })
-    return () => { cancelled = true }
+      .finally(() => {
+        if (!cancelled) setElevBusy(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [manLat, manLng])
 
   const resetForm = () => {
@@ -130,9 +136,16 @@ export function RadarPanel() {
 
   // 預覽用的虛擬站台：與實際存檔採同一套涵蓋公式，所見即所得。
   const draft = {
-    antennaM, siteElevM: siteElev ?? undefined, targetM, targetRcsM2: targetRcs,
-    maxRangeKm, powerKw: powerKw ?? undefined, gainDbi, freqGhz,
-    minDetDbm: RADAR_DEFAULTS.minDetDbm, kFactor,
+    antennaM,
+    siteElevM: siteElev ?? undefined,
+    targetM,
+    targetRcsM2: targetRcs,
+    maxRangeKm,
+    powerKw: powerKw ?? undefined,
+    gainDbi,
+    freqGhz,
+    minDetDbm: RADAR_DEFAULTS.minDetDbm,
+    kFactor,
   }
   const cov = radarCoverage(draft as never)
   const previewKm = cov.km
@@ -140,10 +153,7 @@ export function RadarPanel() {
 
   // 海面傳播效應：這兩項才是「小艇忽然不見」的常見主因，與地形遮蔽是不同機制。
   const lobes = lobeStructure(antTop, targetM, freqGhz, previewKm)
-  const clutterInnerKm = clutterLimitedInnerKm(
-    { antennaTopM: antTop, targetRcsM2: targetRcs, seaState },
-    previewKm,
-  )
+  const clutterInnerKm = clutterLimitedInnerKm({ antennaTopM: antTop, targetRcsM2: targetRcs, seaState }, previewKm)
 
   // 算地形：傳 id 只算單站（點站台看它的真實盲區），不傳算全部
   const computeTerrain = async (onlyId?: string) => {
@@ -169,10 +179,9 @@ export function RadarPanel() {
         if (ring.length >= 3) setRadarTerrainRing(s.id, ring)
       }
       setShowRadarTerrain(true)
-      setStatus('雷達地形遮蔽：已依 90m 地形切出真實盲區（岬角/離島遮蔽）')
-    } catch {
-      setStatus('⚠ 地形高程取得失敗（需連網）；維持圓圈')
-      alert('地形高程取得失敗，請確認網路。維持原本圓圈。')
+      setStatus('雷達地形遮蔽：已依地形（AWS 地形圖磚，台灣約 30 公尺網格）切出真實盲區（岬角/離島遮蔽）')
+    } catch (e) {
+      setStatus(`⚠ ${e instanceof Error ? e.message : '地形計算失敗'}；先維持圓圈`)
     } finally {
       setTerrainBusy(false)
     }
@@ -247,7 +256,13 @@ export function RadarPanel() {
                     </button>
                   ))}
                 </div>
-                <button onClick={() => { setEditingId(null); setOpen(false) }} className="text-slate-400 active:scale-95">
+                <button
+                  onClick={() => {
+                    setEditingId(null)
+                    setOpen(false)
+                  }}
+                  className="text-slate-400 active:scale-95"
+                >
                   ✕
                 </button>
               </div>
@@ -285,7 +300,9 @@ export function RadarPanel() {
                   <span className={`text-xs font-semibold ${showRadarGap ? 'text-rose-300' : 'text-slate-200'}`}>
                     🎯 小艇死角高亮
                   </span>
-                  <span className="text-[0.625rem] text-slate-400">每站疊「漁船10m vs 小艇2m」涵蓋，紅環＝只看得到大船、圈縫＝低矮目標死角</span>
+                  <span className="text-[0.625rem] text-slate-400">
+                    每站疊「漁船10m vs 小艇2m」涵蓋，紅環＝只看得到大船、圈縫＝低矮目標死角
+                  </span>
                 </span>
               </button>
               <button
@@ -301,7 +318,9 @@ export function RadarPanel() {
                   <span className={`text-xs font-semibold ${showWindClutter ? 'text-rose-300' : 'text-slate-200'}`}>
                     📡⚠ 離岸風電雷達雜波區
                   </span>
-                  <span className="text-[0.625rem] text-slate-400">把離岸風電場標成雜波/陰影區；此區雷達偵測可信度低，建議 AIS/光學交叉查證</span>
+                  <span className="text-[0.625rem] text-slate-400">
+                    把離岸風電場標成雜波/陰影區；此區雷達偵測可信度低，建議 AIS/光學交叉查證
+                  </span>
                 </span>
               </button>
 
@@ -329,9 +348,7 @@ export function RadarPanel() {
             <div className="mb-3 flex flex-col gap-2 rounded-lg border border-slate-700 bg-slate-900/40 p-2.5">
               {/* 快速預設：不懂數值的人一鍵填好（天線高/功率/增益/頻段/量程） */}
               <div className="rounded-lg border border-tactical-cyan/40 bg-tactical-cyan/5 p-2">
-                <div className="mb-1.5 text-[0.6875rem] font-bold text-tactical-cyan">
-                  📡 快速預設（不確定就選這個）
-                </div>
+                <div className="mb-1.5 text-[0.6875rem] font-bold text-tactical-cyan">📡 快速預設（不確定就選這個）</div>
                 <div className="grid grid-cols-4 gap-1">
                   {RADAR_PRESETS.map((p) => (
                     <button
@@ -378,7 +395,9 @@ export function RadarPanel() {
                     key={h}
                     onClick={() => setAntennaM(h)}
                     className={`rounded border px-2 py-1 text-[0.625rem] active:scale-95 ${
-                      antennaM === h ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan' : 'border-slate-600 text-slate-300'
+                      antennaM === h
+                        ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan'
+                        : 'border-slate-600 text-slate-300'
                     }`}
                   >
                     {h}m
@@ -404,14 +423,13 @@ export function RadarPanel() {
                 )}
                 {siteElev != null && (
                   <>
-                    （座標自動查）＋ 天線 {antennaM}m ＝ 天線頂{' '}
-                    <b className="text-tactical-green">{Math.round(antTop)}m</b>。
+                    （座標自動查）＋ 天線 {antennaM}m ＝ 天線頂 <b className="text-tactical-green">{Math.round(antTop)}m</b>。
                     山頂站自動有大範圍，你只要填鐵塔高。
                   </>
                 )}
                 <br />
                 <span className="text-slate-500">
-                  高程資料為 90m 網格，已含建築與植被但被抹平；
+                  高程資料為約 30 公尺網格的地表模型（SRTM 等；範圍大時改用較粗的層級），已含部分建築與植被但被抹平；
                   <b className="text-slate-300">在建物頂樓架設請把建物高度一起算進天線高</b>
                   （單棟建物會被鄰近地面平均掉，不會自動算到）。
                 </span>
@@ -424,7 +442,10 @@ export function RadarPanel() {
                 {TARGET_PRESETS.map((t) => (
                   <button
                     key={t.m}
-                    onClick={() => { setTargetM(t.m); setTargetRcs(t.rcs) }}
+                    onClick={() => {
+                      setTargetM(t.m)
+                      setTargetRcs(t.rcs)
+                    }}
                     className={`rounded border px-2 py-1 text-[0.625rem] active:scale-95 ${
                       targetM === t.m ? 'border-amber-400 bg-amber-400/15 text-amber-300' : 'border-slate-600 text-slate-300'
                     }`}
@@ -455,7 +476,9 @@ export function RadarPanel() {
                     <button
                       onClick={() => setFreqGhz(9.4)}
                       className={`flex-1 rounded border px-1 py-1.5 text-[0.625rem] active:scale-95 ${
-                        freqGhz === 9.4 ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan' : 'border-slate-600 text-slate-300'
+                        freqGhz === 9.4
+                          ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan'
+                          : 'border-slate-600 text-slate-300'
                       }`}
                     >
                       X 9.4
@@ -463,7 +486,9 @@ export function RadarPanel() {
                     <button
                       onClick={() => setFreqGhz(3.05)}
                       className={`flex-1 rounded border px-1 py-1.5 text-[0.625rem] active:scale-95 ${
-                        freqGhz === 3.05 ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan' : 'border-slate-600 text-slate-300'
+                        freqGhz === 3.05
+                          ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan'
+                          : 'border-slate-600 text-slate-300'
                       }`}
                     >
                       S 3.05
@@ -472,8 +497,7 @@ export function RadarPanel() {
                 </div>
               </div>
               <div className="text-[0.5625rem] leading-tight text-slate-500">
-                留空功率＝不套用功率限制，只用視距與規格量程估算（誠實優於瞎猜）。
-                S 波段波長長、雨衰小，同功率打得比 X 波段遠。
+                留空功率＝不套用功率限制，只用視距與規格量程估算（誠實優於瞎猜）。 S 波段波長長、雨衰小，同功率打得比 X 波段遠。
               </div>
 
               {/* 規格量程：「目前已知可以打多遠」 */}
@@ -514,7 +538,9 @@ export function RadarPanel() {
                     key={m.id}
                     onClick={() => setKFactor(m.k)}
                     className={`rounded border px-1 py-1.5 text-[0.5625rem] font-semibold active:scale-95 ${
-                      kFactor === m.k ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan' : 'border-slate-600 text-slate-300'
+                      kFactor === m.k
+                        ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan'
+                        : 'border-slate-600 text-slate-300'
                     }`}
                   >
                     {m.label}
@@ -554,8 +580,7 @@ export function RadarPanel() {
               <div className="rounded bg-slate-800/60 p-1.5 text-[0.6875rem] leading-relaxed text-slate-200">
                 預估涵蓋 <b className="text-tactical-cyan">{formatDist(previewKm, unit)}</b>
                 <span className="text-slate-500">
-                  （
-                  {cov.limit === 'horizon' ? '視距限制' : cov.limit === 'power' ? '功率限制' : '規格量程限制'}
+                  （{cov.limit === 'horizon' ? '視距限制' : cov.limit === 'power' ? '功率限制' : '規格量程限制'}
                   ：視距 {formatDist(cov.horizonKm, unit)}
                   {Number.isFinite(cov.powerKm) ? ` / 功率 ${formatDist(cov.powerKm, unit)}` : ' / 功率未設'}
                   {' / '}規格 {formatDist(cov.specKm, unit)}）
@@ -572,9 +597,7 @@ export function RadarPanel() {
                   <br />
                   目標 {targetM}m 的零陷距離：
                   {lobes.nullsKm.length > 0 ? (
-                    <b className="text-rose-300">
-                      {lobes.nullsKm.map((k) => formatDist(k, unit, 1)).join('、')}
-                    </b>
+                    <b className="text-rose-300">{lobes.nullsKm.map((k) => formatDist(k, unit, 1)).join('、')}</b>
                   ) : (
                     <span className="text-slate-400">涵蓋範圍內無明顯零陷</span>
                   )}
@@ -594,9 +617,7 @@ export function RadarPanel() {
                         key={s.ss}
                         onClick={() => setSeaState(s.ss)}
                         className={`rounded border py-1 text-[0.5625rem] font-bold active:scale-95 ${
-                          seaState === s.ss
-                            ? 'border-rose-400 bg-rose-400/15 text-rose-300'
-                            : 'border-slate-600 text-slate-300'
+                          seaState === s.ss ? 'border-rose-400 bg-rose-400/15 text-rose-300' : 'border-slate-600 text-slate-300'
                         }`}
                       >
                         {s.ss}
@@ -628,7 +649,12 @@ export function RadarPanel() {
               {/* 手動萬用座標（可貼任何格式；填了就以此為準） */}
               <div className="flex flex-col gap-0.5">
                 <label className="text-[0.6875rem] text-slate-400">📍 手動座標（可留空 → 用下方 GPS/畫面中心）</label>
-                <CoordField onParsed={(la, ln) => { setManLat(String(la)); setManLng(String(ln)) }} />
+                <CoordField
+                  onParsed={(la, ln) => {
+                    setManLat(String(la))
+                    setManLng(String(ln))
+                  }}
+                />
               </div>
 
               <label className="flex items-center gap-2 text-[0.6875rem] text-slate-300">
@@ -645,7 +671,10 @@ export function RadarPanel() {
                 </button>
                 {editingId && (
                   <button
-                    onClick={() => { resetForm(); setOpen(false) }}
+                    onClick={() => {
+                      resetForm()
+                      setOpen(false)
+                    }}
                     className="rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-300 active:scale-95"
                   >
                     取消
@@ -667,12 +696,13 @@ export function RadarPanel() {
                   >
                     <div className="flex min-w-0 flex-col">
                       <span className="truncate text-xs font-semibold text-slate-200">
-                        📡 {s.name}{s.off && <span className="ml-1 text-[0.5625rem] text-slate-500">（已關閉）</span>}
+                        📡 {s.name}
+                        {s.off && <span className="ml-1 text-[0.5625rem] text-slate-500">（已關閉）</span>}
                       </span>
                       <span className="text-[0.625rem] text-slate-400">
                         {RADAR_TYPES.find((r) => r.id === s.type)?.label}｜天線頂
-                        {Math.round(antennaTopM(s.siteElevM, s.antennaM))}m/目標{s.targetM}m
-                        {s.powerKw ? `/${s.powerKw}kW` : ''}｜涵蓋 {formatDist(coverageKm(s), unit)}
+                        {Math.round(antennaTopM(s.siteElevM, s.antennaM))}m/目標{s.targetM}m{s.powerKw ? `/${s.powerKw}kW` : ''}
+                        ｜涵蓋 {formatDist(coverageKm(s), unit)}
                       </span>
                     </div>
                     <div className="ml-2 flex shrink-0 items-center gap-2">
@@ -688,8 +718,12 @@ export function RadarPanel() {
                       >
                         {s.off ? '關' : '開'}
                       </button>
-                      <button onClick={() => setEditingId(s.id)} className="text-tactical-cyan active:scale-95" aria-label="編輯">✏️</button>
-                      <button onClick={() => removeRadarSite(s.id)} className="text-rose-400 active:scale-95" aria-label="刪除">🗑</button>
+                      <button onClick={() => setEditingId(s.id)} className="text-tactical-cyan active:scale-95" aria-label="編輯">
+                        ✏️
+                      </button>
+                      <button onClick={() => removeRadarSite(s.id)} className="text-rose-400 active:scale-95" aria-label="刪除">
+                        🗑
+                      </button>
                     </div>
                   </div>
                 ))}

@@ -1,12 +1,13 @@
 // ── 地形遮蔽覆蓋（terrain line-of-sight）──────────────────────
 //
 // 把無線電覆蓋從「圓圈」升級成「被山切出的真實形狀」：沿多條方位射線取樣地形
-// 高程(Open-Meteo 90m DEM，免金鑰)，逐點檢查發射天線頂到目標的直線是否被地形
+// 高程(AWS 地形圖磚，免金鑰，見 dem.ts)，逐點檢查發射天線頂到目標的直線是否被地形
 // (含地球曲率 k=4/3 等效半徑)擋住，找出每個方位「還看得到」的最遠點，連成多邊形。
 //
 // 數位電台在山後＝直接斷訊，所以此形狀比圓圈更貼近實況。需連網取高程。
 
-import { antennaTopM } from './radio'
+import { antennaTopM } from './radio.ts'
+import { dem } from './dem.ts'
 
 const R_EARTH = 6371000
 const DEG = Math.PI / 180
@@ -18,60 +19,19 @@ function dest(lat: number, lng: number, brgDeg: number, distM: number): [number,
   const la1 = lat * DEG
   const lo1 = lng * DEG
   const la2 = Math.asin(Math.sin(la1) * Math.cos(dR) + Math.cos(la1) * Math.sin(dR) * Math.cos(br))
-  const lo2 =
-    lo1 + Math.atan2(Math.sin(br) * Math.sin(dR) * Math.cos(la1), Math.cos(dR) - Math.sin(la1) * Math.sin(la2))
+  const lo2 = lo1 + Math.atan2(Math.sin(br) * Math.sin(dR) * Math.cos(la1), Math.cos(dR) - Math.sin(la1) * Math.sin(la2))
   return [la2 / DEG, lo2 / DEG]
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
 /**
- * 抓單一批次（≤100 點）高程，失敗自動重試（含 429 限流退避）。
- * 走 /v1/forecast 讀每點的 elevation（Open-Meteo 用 90m DEM 提供）——這是風場也在
- * 用、確定通的端點；比獨立的 /v1/elevation 端點可靠（後者常被限流/擋）。
- */
-async function fetchElevChunk(chunk: [number, number][]): Promise<number[]> {
-  const lats = chunk.map((p) => p[0].toFixed(5)).join(',')
-  const lngs = chunk.map((p) => p[1].toFixed(5)).join(',')
-  const url =
-    `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}` +
-    `&current=temperature_2m&timezone=UTC`
-  let lastErr: unknown = null
-  for (let attempt = 0; attempt < 4; attempt++) {
-    if (attempt > 0) await sleep(400 * attempt * attempt) // 0 / 400 / 1600 / 3600ms 退避
-    const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), 15000)
-    try {
-      const res = await fetch(url, { signal: ctrl.signal })
-      if (res.status === 429) throw new Error('rate-limited') // 觸發退避重試
-      if (!res.ok) throw new Error('elevation ' + res.status)
-      const j = await res.json()
-      const arr = Array.isArray(j) ? j : [j] // 單點回物件、多點回陣列
-      return chunk.map((_, k) => {
-        const v = arr[k]?.elevation
-        return typeof v === 'number' && Number.isFinite(v) ? v : 0
-      })
-    } catch (e) {
-      lastErr = e
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-  throw lastErr instanceof Error ? lastErr : new Error('elevation failed')
-}
-
-/**
- * 批次查高程（公尺），每 100 點一個請求、逐批之間留 150ms 間隔避免限流；
- * 每批失敗自動退避重試。查不到的點以 0（海平面）計。
+ * 批次查高程（公尺）：讀 AWS 地形圖磚（見 dem.ts），海面以下當 0。抓不到丟 DemError（訊息可直接給人看）。
+ *
+ * 以前一律向 Open-Meteo 要，它照座標數算額度（每分鐘 600 個）；地形遮蔽一次 1,000 點，
+ * 實測第 7 批就 429——就是使用者看到的「高程服務暫時限流」。圖磚是一張蓋一大片，
+ * 點再多也只抓那幾張，還能離線（service worker 快取）。
  */
 export async function elevationBatch(pts: [number, number][]): Promise<number[]> {
-  const out: number[] = []
-  for (let i = 0; i < pts.length; i += 100) {
-    if (i > 0) await sleep(150) // 批次間小間隔，降低瞬間請求密度
-    const chunk = pts.slice(i, i + 100)
-    out.push(...(await fetchElevChunk(chunk)))
-  }
-  return out
+  return dem.heights(pts)
 }
 
 export interface TerrainOpts {
@@ -122,24 +82,15 @@ export async function terrainCoverage(inp: TerrainInput, opts: TerrainOpts = {})
   const k = inp.kFactor ?? 4 / 3
   if (!(maxKm > 0)) return []
 
-  // ── 取樣密度（36 方位 × 28 點 ≈ 1009 點 / 11 批請求，elevationBatch 分批+退避）──
+  // ── 取樣密度（72 方位 × 60 點 ≈ 4,300 點，全部從地形圖磚取樣，不再一點一點問伺服器）──
   //
-  // 舊版是「等距」取樣：stepKm = maxKm/10，最多 14 步。問題在於第一個取樣點就落在
-  // maxKm/10 —— 240km 的高山站，第一點在 24km 外，站台自己旁邊那座山、腳下的岬角
-  // 完全沒被取樣到。而遮蔽多半正是由近處地形決定的，等於把最關鍵的部分漏掉。
+  // 冪次分佈（d ∝ (s/steps)^1.6）：近場密、遠場疏。近場視線仰角變化快，一座近山就能擋掉
+  // 整個方位；遠場地球曲率已把視線抬高，要擋住得是很高的地形。
   //
-  // 改為冪次分佈（d ∝ (s/steps)^1.6）：近場密、遠場疏。理由是
-  //   • 近場：視線仰角變化快，一座近山就能擋掉整個方位，需要高解析度；
-  //   • 遠場：地球曲率已把視線抬高（240km 處抬升約 470m），要擋住得是很高的地形，
-  //     且同樣的角度誤差在遠處對應的高度差較大，密集取樣的邊際效益低。
-  //
-  // 對 240km 站：首點 24km → 1.16km（改善約 20 倍）。
-  //
-  // ⚠ 已知殘留限制：遠場末段間距仍約 13km（240km 站），寬度小於此的離島／礁岩
-  //   仍可能落在兩點之間而未被偵測到。要根治需大幅增加請求數（會踩免費高程 API
-  //   限流，v2.32 已因此吃過虧），或改用靜態離島圖層另行判定。
-  const bearings = opts.bearings ?? 36
-  const steps = opts.steps ?? 28
+  // 以前受 Open-Meteo 額度限制只取 36×28≈1,000 點（240km 站遠場間距約 13km，小離島會漏掉）；
+  // 改讀圖磚後點數不影響下載量（只看蓋到幾張圖磚），加密到 72×60，240km 站遠場間距約 6km。
+  const bearings = opts.bearings ?? 72
+  const steps = opts.steps ?? 60
   const SPREAD = 1.6
 
   // 各取樣點距站台的距離(km)，近密遠疏

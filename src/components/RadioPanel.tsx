@@ -261,8 +261,21 @@ export function RadioPanel() {
   }, [open, posLat, posLng])
 
   const preview: Repeater = {
-    id: '', name, lat: 0, lng: 0, antennaM, freqMHz, powerW, rxM, txGainDbi, rxSensDbm, pathExp, kFactor,
-    mobilePowerW, mobileGainDbi, siteElevM: siteElev ?? undefined,
+    id: '',
+    name,
+    lat: 0,
+    lng: 0,
+    antennaM,
+    freqMHz,
+    powerW,
+    rxM,
+    txGainDbi,
+    rxSensDbm,
+    pathExp,
+    kFactor,
+    mobilePowerW,
+    mobileGainDbi,
+    siteElevM: siteElev ?? undefined,
   }
   const cov = coverage(preview)
   const b = band(freqMHz)
@@ -338,33 +351,29 @@ export function RadioPanel() {
     setStatus(onlyId ? '地形遮蔽：查詢此站高程中…' : '地形遮蔽：查詢高程中…（依台數需數秒）')
     let ok = 0
     const failed: string[] = []
-    for (let i = 0; i < targets.length; i++) {
-      const r = targets[i]
-      if (i > 0) await new Promise((res) => setTimeout(res, 300))
-      // 每站最多試 2 次（限流多為短暫）
-      let done = false
-      for (let attempt = 0; attempt < 2 && !done; attempt++) {
-        if (attempt > 0) await new Promise((res) => setTimeout(res, 800))
-        try {
-          const ring = await terrainCoverage({
-            lat: r.lat,
-            lng: r.lng,
-            antennaM: r.antennaM,
-            targetM: r.rxM,
-            maxKm: coverage(r).km,
-            kFactor: r.kFactor,
-            // 帶頻率 → 額外要求 Fresnel 60% 淨空。VHF 波長長、Fresnel 區大
-            // （145MHz 走 40km 需淨空約 86m），擦過稜線的鏈路會被正確判為不可用。
-            freqMHz: r.freqMHz,
-          })
-          if (ring.length >= 3) {
-            setTerrainRing(r.id, ring)
-            ok++
-          }
-          done = true
-        } catch {
-          if (attempt >= 1) failed.push(r.name)
+    let lastErr = ''
+    // 以前每站之間停 0.3 秒、失敗再試一次，是為了躲 Open-Meteo 照座標數的限流；
+    // 改讀地形圖磚後同一張只抓一次，重試也在 dem.ts 裡做了，這裡不必再等。
+    for (const r of targets) {
+      try {
+        const ring = await terrainCoverage({
+          lat: r.lat,
+          lng: r.lng,
+          antennaM: r.antennaM,
+          targetM: r.rxM,
+          maxKm: coverage(r).km,
+          kFactor: r.kFactor,
+          // 帶頻率 → 額外要求 Fresnel 60% 淨空。VHF 波長長、Fresnel 區大
+          // （145MHz 走 40km 需淨空約 86m），擦過稜線的鏈路會被正確判為不可用。
+          freqMHz: r.freqMHz,
+        })
+        if (ring.length >= 3) {
+          setTerrainRing(r.id, ring)
+          ok++
         }
+      } catch (e) {
+        failed.push(r.name)
+        lastErr = e instanceof Error ? e.message : '地形計算失敗'
       }
       setStatus(`地形遮蔽：已完成 ${ok}/${targets.length} 站…`)
     }
@@ -374,11 +383,11 @@ export function RadioPanel() {
       setStatus(
         failed.length
           ? `⚠ 地形遮蔽：${ok} 站完成，${failed.length} 站失敗（${failed.join('、')}）；失敗站維持圓圈，可再按一次補算`
-          : '地形遮蔽覆蓋：已依 90m 地形切出真實覆蓋形狀（含山後死角）',
+          : '地形遮蔽覆蓋：已依地形（AWS 地形圖磚，台灣約 30 公尺網格）切出真實覆蓋形狀（含山後死角）',
       )
     } else {
-      setStatus('⚠ 地形高程取得失敗（需連網／稍後再試）；維持圓圈估算')
-      alert('地形高程取得失敗，可能是網路或高程服務暫時限流。稍等幾秒再按一次「計算地形遮蔽覆蓋」即可，通常就會成功。')
+      // 不用 alert（會擋住畫面、iPhone 上還要多按一下）：訊息留在面板的狀態列
+      setStatus(`⚠ ${lastErr || '地形計算失敗'}；先維持圓圈估算`)
     }
   }
 
@@ -389,7 +398,15 @@ export function RadioPanel() {
           <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-700 bg-tactical-bg p-4">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-base font-bold text-tactical-cyan">📻 無線電中繼台覆蓋</h2>
-              <button onClick={() => { setEditingId(null); setOpen(false) }} className="text-slate-400 active:scale-95">✕</button>
+              <button
+                onClick={() => {
+                  setEditingId(null)
+                  setOpen(false)
+                }}
+                className="text-slate-400 active:scale-95"
+              >
+                ✕
+              </button>
             </div>
             <p className="mb-3 text-[0.625rem] leading-relaxed text-slate-400">
               輸入中繼台資料，畫出<b>半透明覆蓋圈</b>（視距＋功率取小）。資料只存你手機、不上傳。
@@ -443,12 +460,20 @@ export function RadioPanel() {
 
               {/* 位置來源 */}
               <div className="grid grid-cols-3 gap-1">
-                {([['coord', '手動座標'], ['center', '畫面中心'], ['gps', '我的 GPS']] as const).map(([id, label]) => (
+                {(
+                  [
+                    ['coord', '手動座標'],
+                    ['center', '畫面中心'],
+                    ['gps', '我的 GPS'],
+                  ] as const
+                ).map(([id, label]) => (
                   <button
                     key={id}
                     onClick={() => setPos(id)}
                     className={`rounded border px-1 py-1 text-[0.625rem] font-semibold active:scale-95 ${
-                      pos === id ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan' : 'border-slate-600 text-slate-300'
+                      pos === id
+                        ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan'
+                        : 'border-slate-600 text-slate-300'
                     }`}
                   >
                     {label}
@@ -457,7 +482,12 @@ export function RadioPanel() {
               </div>
               {pos === 'coord' && (
                 <div className="flex flex-col gap-1.5">
-                  <CoordField onParsed={(la, ln) => { setLatStr(String(la)); setLngStr(String(ln)) }} />
+                  <CoordField
+                    onParsed={(la, ln) => {
+                      setLatStr(String(la))
+                      setLngStr(String(ln))
+                    }}
+                  />
                   <div className="grid grid-cols-2 gap-1.5">
                     <input
                       value={latStr}
@@ -477,7 +507,9 @@ export function RadioPanel() {
                 </div>
               )}
               {pos === 'center' && (
-                <span className="text-[0.625rem] text-slate-400">用畫面中心 {mapView.lat.toFixed(4)}, {mapView.lng.toFixed(4)}</span>
+                <span className="text-[0.625rem] text-slate-400">
+                  用畫面中心 {mapView.lat.toFixed(4)}, {mapView.lng.toFixed(4)}
+                </span>
               )}
 
               {/* 天線高（＝鐵塔/天線離地高，不必填海拔；站點海拔會自動加） */}
@@ -506,12 +538,13 @@ export function RadioPanel() {
                   <span className="text-slate-400">⛰️ 查詢站點地面高程中…</span>
                 ) : siteElev != null ? (
                   <span>
-                    ⛰️ 站點地面海拔 <b className="text-tactical-cyan">{Math.round(siteElev)}m</b>（座標自動查）＋ 天線 {antennaM}m ＝ 天線頂 <b className="text-tactical-green">{Math.round(antTop)}m</b>。山頂站自動有大範圍，你只要填鐵塔高。
+                    ⛰️ 站點地面海拔 <b className="text-tactical-cyan">{Math.round(siteElev)}m</b>（座標自動查）＋ 天線 {antennaM}m
+                    ＝ 天線頂 <b className="text-tactical-green">{Math.round(antTop)}m</b>。山頂站自動有大範圍，你只要填鐵塔高。
                     <br />
                     <span className="text-slate-500">
-                      高程為 90m 網格，已含建築植被但被抹平；
-                      <b className="text-slate-300">在建物頂樓架設請把建物高度一起算進天線高</b>。
-                      本 App 的 VHF 鏈路幾乎都是視距限制而非功率限制，天線高填準比調路徑損耗指數重要得多。
+                      高程為約 30 公尺網格的地表模型（範圍大時較粗），已含部分建築植被但被抹平；
+                      <b className="text-slate-300">在建物頂樓架設請把建物高度一起算進天線高</b>。 本 App 的 VHF
+                      鏈路幾乎都是視距限制而非功率限制，天線高填準比調路徑損耗指數重要得多。
                     </span>
                   </span>
                 ) : (
@@ -566,7 +599,9 @@ export function RadioPanel() {
                     key={m.id}
                     onClick={() => setKFactor(m.k)}
                     className={`rounded border px-1 py-1 text-[0.625rem] font-semibold active:scale-95 ${
-                      Math.abs(kFactor - m.k) < 0.01 ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan' : 'border-slate-600 text-slate-300'
+                      Math.abs(kFactor - m.k) < 0.01
+                        ? 'border-tactical-cyan bg-tactical-cyan/15 text-tactical-cyan'
+                        : 'border-slate-600 text-slate-300'
                     }`}
                   >
                     {m.label}
@@ -582,24 +617,58 @@ export function RadioPanel() {
               {adv && (
                 <div className="flex flex-col gap-1.5 rounded bg-slate-800/40 p-1.5">
                   <div className="grid grid-cols-3 gap-1.5">
-                    <label className="text-[0.5625rem] text-slate-400">站台增益 dBi
-                      <NumField value={txGainDbi} onCommit={setTxGainDbi} fallback={0} className="w-full rounded border border-slate-600 bg-slate-800 px-1 py-1 text-[0.6875rem] text-slate-100" />
+                    <label className="text-[0.5625rem] text-slate-400">
+                      站台增益 dBi
+                      <NumField
+                        value={txGainDbi}
+                        onCommit={setTxGainDbi}
+                        fallback={0}
+                        className="w-full rounded border border-slate-600 bg-slate-800 px-1 py-1 text-[0.6875rem] text-slate-100"
+                      />
                     </label>
-                    <label className="text-[0.5625rem] text-slate-400">手持靈敏度 dBm
-                      <NumField value={rxSensDbm} onCommit={setRxSensDbm} fallback={-112} max={0} className="w-full rounded border border-slate-600 bg-slate-800 px-1 py-1 text-[0.6875rem] text-slate-100" />
+                    <label className="text-[0.5625rem] text-slate-400">
+                      手持靈敏度 dBm
+                      <NumField
+                        value={rxSensDbm}
+                        onCommit={setRxSensDbm}
+                        fallback={-112}
+                        max={0}
+                        className="w-full rounded border border-slate-600 bg-slate-800 px-1 py-1 text-[0.6875rem] text-slate-100"
+                      />
                     </label>
-                    <label className="text-[0.5625rem] text-slate-400">地形 n
-                      <NumField value={pathExp} onCommit={setPathExp} fallback={3} min={2} step="0.1" className="w-full rounded border border-slate-600 bg-slate-800 px-1 py-1 text-[0.6875rem] text-slate-100" />
+                    <label className="text-[0.5625rem] text-slate-400">
+                      地形 n
+                      <NumField
+                        value={pathExp}
+                        onCommit={setPathExp}
+                        fallback={3}
+                        min={2}
+                        step="0.1"
+                        className="w-full rounded border border-slate-600 bg-slate-800 px-1 py-1 text-[0.6875rem] text-slate-100"
+                      />
                     </label>
                   </div>
                   {/* 上行（手持→站台）：解「打不回」的關鍵參數 */}
                   <div className="text-[0.5625rem] font-semibold text-amber-300/80">📱 沿岸手持上行（打回站台）</div>
                   <div className="grid grid-cols-2 gap-1.5">
-                    <label className="text-[0.5625rem] text-slate-400">手持功率 W（手持5/車機25）
-                      <NumField value={mobilePowerW} onCommit={setMobilePowerW} fallback={5} min={0.1} className="w-full rounded border border-slate-600 bg-slate-800 px-1 py-1 text-[0.6875rem] text-slate-100" />
+                    <label className="text-[0.5625rem] text-slate-400">
+                      手持功率 W（手持5/車機25）
+                      <NumField
+                        value={mobilePowerW}
+                        onCommit={setMobilePowerW}
+                        fallback={5}
+                        min={0.1}
+                        className="w-full rounded border border-slate-600 bg-slate-800 px-1 py-1 text-[0.6875rem] text-slate-100"
+                      />
                     </label>
-                    <label className="text-[0.5625rem] text-slate-400">手持增益 dBi（橡皮天線~0）
-                      <NumField value={mobileGainDbi} onCommit={setMobileGainDbi} fallback={0} className="w-full rounded border border-slate-600 bg-slate-800 px-1 py-1 text-[0.6875rem] text-slate-100" />
+                    <label className="text-[0.5625rem] text-slate-400">
+                      手持增益 dBi（橡皮天線~0）
+                      <NumField
+                        value={mobileGainDbi}
+                        onCommit={setMobileGainDbi}
+                        fallback={0}
+                        className="w-full rounded border border-slate-600 bg-slate-800 px-1 py-1 text-[0.6875rem] text-slate-100"
+                      />
                     </label>
                   </div>
                 </div>
@@ -608,16 +677,25 @@ export function RadioPanel() {
               {/* 即時預估 */}
               <div className="rounded bg-slate-800/60 p-1.5 text-[0.6875rem] text-slate-200">
                 預估覆蓋 <b style={{ color: b.color }}>{formatDist(cov.km, unit)}</b>
-                <span className="text-slate-500">（{cov.limit === 'los' ? '視距限制' : '功率限制'}：視距 {formatDist(cov.losKm, unit)} / 功率 {formatDist(cov.powerKm, unit, 0)}）</span>
+                <span className="text-slate-500">
+                  （{cov.limit === 'los' ? '視距限制' : '功率限制'}：視距 {formatDist(cov.losKm, unit)} / 功率{' '}
+                  {formatDist(cov.powerKm, unit, 0)}）
+                </span>
               </div>
 
               <div className="flex gap-1.5">
-                <button onClick={add} className="flex-1 rounded-lg border border-tactical-cyan bg-tactical-cyan/15 py-2 text-sm font-bold text-tactical-cyan active:scale-95">
+                <button
+                  onClick={add}
+                  className="flex-1 rounded-lg border border-tactical-cyan bg-tactical-cyan/15 py-2 text-sm font-bold text-tactical-cyan active:scale-95"
+                >
                   {editingId ? '💾 儲存修改' : '＋ 新增覆蓋圈到地圖'}
                 </button>
                 {editingId && (
                   <button
-                    onClick={() => { resetForm(); setOpen(false) }}
+                    onClick={() => {
+                      resetForm()
+                      setOpen(false)
+                    }}
                     className="rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-300 active:scale-95"
                   >
                     取消
@@ -631,7 +709,7 @@ export function RadioPanel() {
               <div className="mt-3 flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
                 <div className="text-[0.6875rem] font-semibold text-amber-300">🏔️ 地形遮蔽覆蓋（真實形狀）</div>
                 <p className="text-[0.625rem] leading-relaxed text-slate-400">
-                  用 90m 地形高程逐方位算視線遮蔽，把覆蓋從「圓圈」切成「被山擋出的真實形狀」。
+                  用地形圖磚（約 30 公尺網格）逐方位算視線遮蔽，把覆蓋從「圓圈」切成「被山擋出的真實形狀」。
                   數位電台在山後＝直接斷訊，此形狀更準。需連網、依台數約數秒。
                 </p>
                 <div className="flex gap-1.5">
@@ -666,12 +744,20 @@ export function RadioPanel() {
                   className="rounded border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-slate-100"
                 />
                 <div className="grid grid-cols-3 gap-1">
-                  {([['coord', '座標'], ['center', '畫面中心'], ['gps', '我的 GPS']] as const).map(([id, label]) => (
+                  {(
+                    [
+                      ['coord', '座標'],
+                      ['center', '畫面中心'],
+                      ['gps', '我的 GPS'],
+                    ] as const
+                  ).map(([id, label]) => (
                     <button
                       key={id}
                       onClick={() => setUPos(id)}
                       className={`rounded border px-1 py-1 text-[0.625rem] font-semibold active:scale-95 ${
-                        uPos === id ? 'border-tactical-green bg-tactical-green/15 text-tactical-green' : 'border-slate-600 text-slate-300'
+                        uPos === id
+                          ? 'border-tactical-green bg-tactical-green/15 text-tactical-green'
+                          : 'border-slate-600 text-slate-300'
                       }`}
                     >
                       {label}
@@ -680,19 +766,42 @@ export function RadioPanel() {
                 </div>
                 {uPos === 'coord' && (
                   <div className="flex flex-col gap-1.5">
-                    <CoordField onParsed={(la, ln) => { setULat(String(la)); setULng(String(ln)) }} />
+                    <CoordField
+                      onParsed={(la, ln) => {
+                        setULat(String(la))
+                        setULng(String(ln))
+                      }}
+                    />
                     <div className="grid grid-cols-2 gap-1.5">
-                      <input value={uLat} onChange={(e) => setULat(e.target.value)} inputMode="decimal" placeholder="緯度" className="rounded border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-slate-100" />
-                      <input value={uLng} onChange={(e) => setULng(e.target.value)} inputMode="decimal" placeholder="經度" className="rounded border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-slate-100" />
+                      <input
+                        value={uLat}
+                        onChange={(e) => setULat(e.target.value)}
+                        inputMode="decimal"
+                        placeholder="緯度"
+                        className="rounded border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-slate-100"
+                      />
+                      <input
+                        value={uLng}
+                        onChange={(e) => setULng(e.target.value)}
+                        inputMode="decimal"
+                        placeholder="經度"
+                        className="rounded border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-slate-100"
+                      />
                     </div>
                   </div>
                 )}
                 <div className="flex gap-1.5">
-                  <button onClick={setProbe} className="flex-1 rounded-lg border border-tactical-green bg-tactical-green/15 py-2 text-xs font-bold text-tactical-green active:scale-95">
+                  <button
+                    onClick={setProbe}
+                    className="flex-1 rounded-lg border border-tactical-green bg-tactical-green/15 py-2 text-xs font-bold text-tactical-green active:scale-95"
+                  >
                     📍 定位並測距
                   </button>
                   {radioProbe && (
-                    <button onClick={() => setRadioProbe(null)} className="rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-300 active:scale-95">
+                    <button
+                      onClick={() => setRadioProbe(null)}
+                      className="rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-300 active:scale-95"
+                    >
                       清除
                     </button>
                   )}
@@ -713,19 +822,27 @@ export function RadioPanel() {
                         <div key={r.id} className="rounded border border-slate-700 bg-slate-900/50 px-2 py-1.5">
                           <div className="flex items-center justify-between">
                             <span className="text-[0.6875rem] font-semibold text-slate-200">📻 {r.name}</span>
-                            <span className="text-[0.625rem]" style={{ color: linkColor(ls.level) }}>{ls.text}</span>
+                            <span className="text-[0.625rem]" style={{ color: linkColor(ls.level) }}>
+                              {ls.text}
+                            </span>
                           </div>
                           <div className="text-[0.5625rem] text-slate-400">
                             距 {fmtDist(ls.distM)}｜方位 {ls.bearing.toFixed(0)}°
                           </div>
                           <div className="text-[0.5625rem]">
-                            <span className={ls.downMarginDb > 0 ? 'text-tactical-green' : 'text-rose-400'}>下行 {ls.downMarginDb.toFixed(0)}dB</span>
+                            <span className={ls.downMarginDb > 0 ? 'text-tactical-green' : 'text-rose-400'}>
+                              下行 {ls.downMarginDb.toFixed(0)}dB
+                            </span>
                             <span className="text-slate-600"> ／ </span>
-                            <span className={ls.upMarginDb > 0 ? 'text-tactical-green' : 'text-rose-400'}>上行 {ls.upMarginDb.toFixed(0)}dB</span>
+                            <span className={ls.upMarginDb > 0 ? 'text-tactical-green' : 'text-rose-400'}>
+                              上行 {ls.upMarginDb.toFixed(0)}dB
+                            </span>
                             {ls.limiting === 'up' && <span className="text-amber-400"> · 卡在上行</span>}
                           </div>
                           {wf.length > 0 && (
-                            <div className="mt-0.5 text-[0.5625rem] text-amber-400">🌀 路徑穿越離岸風電場：{wf.join('、')}（多重路徑衰落/遮蔽，訊號可能忽強忽弱）</div>
+                            <div className="mt-0.5 text-[0.5625rem] text-amber-400">
+                              🌀 路徑穿越離岸風電場：{wf.join('、')}（多重路徑衰落/遮蔽，訊號可能忽強忽弱）
+                            </div>
                           )}
                         </div>
                       ))}
@@ -767,11 +884,18 @@ export function RadioPanel() {
               <div className="mt-2 flex flex-col gap-1 rounded-lg border border-slate-700 bg-slate-900/40 p-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[0.6875rem] font-semibold text-slate-400">🗑 回收桶（{radioTrash.length}）· 可還原</span>
-                  <button onClick={clearRadioTrash} className="text-[0.625rem] text-slate-500 active:scale-95">清空</button>
+                  <button onClick={clearRadioTrash} className="text-[0.625rem] text-slate-500 active:scale-95">
+                    清空
+                  </button>
                 </div>
                 {radioTrash.map((r) => (
-                  <div key={r.id} className="flex items-center justify-between rounded border border-slate-700/60 bg-slate-800/40 px-2 py-1">
-                    <span className="truncate text-[0.625rem] text-slate-300">📻 {r.name}（{r.freqMHz}MHz/{r.powerW}W）</span>
+                  <div
+                    key={r.id}
+                    className="flex items-center justify-between rounded border border-slate-700/60 bg-slate-800/40 px-2 py-1"
+                  >
+                    <span className="truncate text-[0.625rem] text-slate-300">
+                      📻 {r.name}（{r.freqMHz}MHz/{r.powerW}W）
+                    </span>
                     <button
                       onClick={() => restoreRepeater(r.id)}
                       className="ml-2 shrink-0 rounded border border-tactical-green/60 px-2 py-0.5 text-[0.625rem] text-tactical-green active:scale-95"
@@ -813,15 +937,19 @@ export function RadioPanel() {
                 </div>
                 {showGap && (
                   <div className="flex flex-col gap-1 rounded border border-rose-400/40 bg-rose-400/5 px-2 py-1.5 text-[0.5625rem] text-rose-200">
-                    <span>🔴 紅色網格＝所有中繼台<b>聯集後仍收不到</b>的死角，站與站之間的縫一目了然。</span>
+                    <span>
+                      🔴 紅色網格＝所有中繼台<b>聯集後仍收不到</b>的死角，站與站之間的縫一目了然。
+                    </span>
                     {radioGapTerrain ? (
                       <span className="text-emerald-300">
-                        ✅ <b>已含地形遮蔽</b>：連「涵蓋圈半徑內、但被山擋住」的山後死角也一起標出來了（90m 地形視線）。
+                        ✅ <b>已含地形遮蔽</b>：連「涵蓋圈半徑內、但被山擋住」的山後死角也一起標出來了（約 30
+                        公尺網格的地形視線）。
                       </span>
                     ) : (
                       <>
                         <span className="text-amber-300">
-                          ⚠ 目前<b>只用視距圓估算</b>，山後的死角<b>沒算進來</b>（所以你只看到最外圍那圈）。實地會有的山後盲區要先算地形：
+                          ⚠ 目前<b>只用視距圓估算</b>，山後的死角<b>沒算進來</b>
+                          （所以你只看到最外圍那圈）。實地會有的山後盲區要先算地形：
                         </span>
                         <button
                           onClick={async () => {
@@ -862,9 +990,12 @@ export function RadioPanel() {
                         />
                         <div className="flex min-w-0 flex-col">
                           <span className="truncate text-xs font-semibold text-slate-200">
-                            📻 {r.name}{r.off && <span className="ml-1 text-[0.5625rem] text-slate-500">（已關閉）</span>}
+                            📻 {r.name}
+                            {r.off && <span className="ml-1 text-[0.5625rem] text-slate-500">（已關閉）</span>}
                           </span>
-                          <span className="text-[0.625rem] text-slate-400">{r.freqMHz}MHz/{r.powerW}W/天線{r.antennaM}m｜覆蓋 {formatDist(c.km, unit)}</span>
+                          <span className="text-[0.625rem] text-slate-400">
+                            {r.freqMHz}MHz/{r.powerW}W/天線{r.antennaM}m｜覆蓋 {formatDist(c.km, unit)}
+                          </span>
                         </div>
                       </div>
                       <div className="ml-2 flex shrink-0 items-center gap-2">
@@ -880,8 +1011,16 @@ export function RadioPanel() {
                         >
                           {r.off ? '關' : '開'}
                         </button>
-                        <button onClick={() => setEditingId(r.id)} className="text-tactical-cyan active:scale-95" aria-label="編輯">✏️</button>
-                        <button onClick={() => removeRepeater(r.id)} className="text-rose-400 active:scale-95" aria-label="刪除">🗑</button>
+                        <button
+                          onClick={() => setEditingId(r.id)}
+                          className="text-tactical-cyan active:scale-95"
+                          aria-label="編輯"
+                        >
+                          ✏️
+                        </button>
+                        <button onClick={() => removeRepeater(r.id)} className="text-rose-400 active:scale-95" aria-label="刪除">
+                          🗑
+                        </button>
                       </div>
                     </div>
                   )

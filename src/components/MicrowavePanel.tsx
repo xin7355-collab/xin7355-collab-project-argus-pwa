@@ -379,7 +379,7 @@ export function MicrowavePanel() {
         )}
 
         <div className="text-[0.5rem] leading-tight text-slate-500">
-          地形來源為 90m 網格 DSM（已含建築植被但被抹平），單棟高樓可能未計入——路徑經市區請用雜波餘裕手動補。
+          地形來源為約 30 公尺網格的地表模型（AWS 地形圖磚，SRTM 等；已含部分建築植被但被抹平），單棟高樓可能未計入——路徑經市區請用雜波餘裕手動補。
           雨衰採 ITU-R P.838／P.530 簡化式，台灣 0.01% 降雨強度取 80mm/h。此為規劃參考，正式施工仍須現場實勘。
         </div>
       </div>

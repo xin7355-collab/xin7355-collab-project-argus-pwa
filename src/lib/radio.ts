@@ -48,7 +48,7 @@ export interface Repeater {
  */
 /**
  * 註（建築高度）：本函式的 groundElevM 來自 Copernicus GLO-90 DSM，**已含建築與
- * 植被**但被抹平在 90m 網格內。因此：
+ * 植被**但被抹平在約 30 公尺網格內。因此：
  *   • 不要另外疊加 OSM 建物高度——會重複計算（詳見 lib/elevation.ts 檔頭）。
  *   • 但「單棟建物」會被鄰近地面平均掉，所以**在頂樓架設時，請把建物高度一起
  *     算進 antennaM**，這才是目前唯一正確的補償方式。

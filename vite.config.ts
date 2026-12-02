@@ -73,6 +73,17 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         runtimeCaching: [
+          // 地形高程圖磚（AWS Terrain Tiles，dem.ts）：同一張內容不會變，看過的地方海上沒訊號也算得出地形遮蔽。
+          // 一張 1–130 KB（海面很小），最多留 600 張（約 30 MB 上限，實際多半遠少於此）。
+          {
+            urlPattern: /^https:\/\/s3\.amazonaws\.com\/elevation-tiles-prod\/terrarium\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'dem-tiles-v1',
+              expiration: { maxEntries: 600, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           // 無人機禁限航區：索引先問網路（每天可能有新版），4 秒沒回就用快取的（海上訊號差）；
           // 圖磚網址帶版本號，版本一樣內容就一樣，直接用快取。看過的地方沒訊號也查得到。
           {
