@@ -5,26 +5,44 @@
     "browser-qa",
     "dependency-auditor",
     "deployment-patterns",
+    "design-qa",
     "e2e-testing",
     "error-handling",
+    "idea-precheck",
     "make-interfaces-feel-better",
+    "performance-optimization",
+    "red-green-proof",
     "systematic-debugging",
-    "verification-before-completion"
+    "verification-before-completion",
+    "zh-tw-humanizer"
   ],
   "source_repo": "https://github.com/xin7355-collab/skl",
-  "source_commit": "a7d368b",
-  "updated_at": "2026-10-11T06:38:42Z",
+  "source_commit": "50b0d60",
+  "updated_at": "2026-12-02T09:59:07Z",
   "packs": [],
   "extra_skills": [
+    "community/skills/performance-optimization",
+    "community/skills/zh-tw-humanizer",
     "ecc/skills/browser-qa",
     "ecc/skills/deployment-patterns",
     "ecc/skills/e2e-testing",
     "ecc/skills/error-handling",
     "ecc/skills/make-interfaces-feel-better",
+    "engineering-team/skills/red-green-proof",
     "engineering/skills/dependency-auditor",
     "product-team/apple-hig-expert/skills/apple-hig-expert",
+    "product-team/skills/design-qa",
     "superpowers/skills/systematic-debugging",
     "superpowers/skills/verification-before-completion",
-    "xin-toolkit/skills/app-guardrails-audit"
-  ]
+    "xin-toolkit/skills/app-guardrails-audit",
+    "xin-toolkit/skills/idea-precheck"
+  ],
+  "hashes": {
+    "app-guardrails-audit": "b1bef1b2680a1630c889d0579542c22e6451585ef4ef9cada876467428fa973b",
+    "design-qa": "adb74a83a0f65698f3fb68e5fb50be9a015aeb6e5d93fa69d8d29e9415999389",
+    "idea-precheck": "3e1980189e7e01d013add3b55a0ca044644fe6eb243f58094739dc434eab7ed9",
+    "performance-optimization": "f8b8eaf2e2c75f48f30f647d9193bf90620619f57b1805c17466c63a4236d202",
+    "red-green-proof": "750455f0627216941b366a08359a003443329482f2379b7a5cd4cd477b02ca21",
+    "zh-tw-humanizer": "817fd773312419a3e5b31d3f241d4f0d9404a18314dcdb18b3e7e9fe818ae7a7"
+  }
 }
