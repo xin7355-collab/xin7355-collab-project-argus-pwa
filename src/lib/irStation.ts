@@ -261,6 +261,24 @@ export function stationRanges(
   }
 }
 
+/**
+ * 地圖最遠只算到這裡（m）。距離拉長，地形圖磚與視線取樣都跟著平方成長，手機算不動。
+ * 山頂站理論上看得比這遠，所以填超過時畫面要講「只畫到這裡」，不默默截掉：
+ * 填 60 公里卻只看到 40 公里的圈，使用者會以為算錯。
+ */
+export const IR_MAX_RANGE_M = 40_000
+
+/** 偵測距離超過地圖上限的鏡頭（給畫面提醒用）；剛好等於上限不算超過。 */
+export function overRangeLenses(
+  r: { thermal: { d: number }; visible: { d: number } | null },
+  cap: number = IR_MAX_RANGE_M,
+): ('thermal' | 'visible')[] {
+  const out: ('thermal' | 'visible')[] = []
+  if (r.thermal.d > cap) out.push('thermal')
+  if (r.visible && r.visible.d > cap) out.push('visible')
+  return out
+}
+
 /** 方位在不在一組遮蔽方位裡（從 from 順時針到 to，可跨過正北）。 */
 export function inBlindSector(bearingDeg: number, b: BlindSector): boolean {
   const span = (((b.toDeg - b.fromDeg) % 360) + 360) % 360

@@ -12,11 +12,8 @@ import { overpassQuery, type OsmElement } from './overpassClient'
 import { obstacleQuery, obstaclesFromElements, summarizeObstacles, metersPerDeg, type Obstacle, type ObstacleSummary, type ObstacleFlags } from './irObstacles'
 import { runIrJob, renderViewshed, type IrJob, type IrJobOut, type ViewshedParams, type ViewshedResult, type DisplayOpts, type RenderOut, type Dri3 } from './viewshed'
 import { getCachedOsm, putCachedOsm } from './osmCache'
-import { stationRanges, irTarget, irWeather, irContrast, irKFactor, type IrStation, type IrSettings, type DriResult } from './irStation'
+import { stationRanges, irTarget, irWeather, irContrast, irKFactor, IR_MAX_RANGE_M, type IrStation, type IrSettings, type DriResult } from './irStation'
 import { manualToObstacles, manualBlindRings, type ManualShape } from './irManual'
-
-/** 算到多遠為止（m）：冷卻型長程機在乾冷天可以算出 50 公里，手機算不動、也沒意義（早就沉到地平線下）。 */
-export const IR_MAX_RANGE_M = 40_000
 
 export interface IrStationRun {
   station: IrStation

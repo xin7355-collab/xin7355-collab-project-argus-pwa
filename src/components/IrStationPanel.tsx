@@ -12,6 +12,8 @@ import {
   irWeather,
   irContrast,
   stationRanges,
+  overRangeLenses,
+  IR_MAX_RANGE_M,
   nearBlindRadiusM,
   horizonM,
   irKFactor,
@@ -77,6 +79,18 @@ const UNIT_LABEL: Record<RUnit, string> = { m: '公尺', km: '公里', nm: '浬'
 
 const inputCls = 'min-h-[2.5rem] w-full rounded-lg border border-slate-600 bg-slate-800 px-2.5 text-sm text-slate-100'
 const btnCls = 'min-h-[2.5rem] rounded-lg border px-3 text-sm font-semibold active:scale-95 disabled:opacity-50'
+
+/** 偵測距離超過地圖上限時講清楚「只畫到這裡」，不讓使用者對著比較小的圈以為算錯。 */
+function OverRangeNote({ lenses, cap, who }: { lenses: ('thermal' | 'visible')[]; cap: string; who?: string }) {
+  if (!lenses.length) return null
+  const names = lenses.map((l) => (l === 'thermal' ? '熱像' : '可見光')).join('、')
+  return (
+    <div className="text-amber-300">
+      ⚠ {who ? `${who}：` : ''}
+      {names}超過 {cap}，地圖只畫到 {cap}（再遠手機算不動）。
+    </div>
+  )
+}
 
 function Row({ label, children, note }: { label: string; children: ReactNode; note?: ReactNode }) {
   return (
@@ -285,6 +299,11 @@ function IrStationPanelOpen() {
   const km = (m: number) => formatDist(m / 1000, unit, m < 1852 ? 2 : 1)
   const anyVis = stations.some((s) => !s.off && s.visibleManual)
   const sensorLabel = settings.sensor === 'visible' ? '可見光' : settings.sensor === 'both' ? '熱像＋可見光' : '熱像'
+  const capText = km(IR_MAX_RANGE_M)
+  const overRange = stations
+    .filter((s) => !s.off)
+    .map((s) => ({ s, lenses: overRangeLenses(stationRanges(s, target, weather, contrast)) }))
+    .filter((x) => x.lenses.length > 0)
 
   const set = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }))
   const toManual = (d: string, r: string, i: string): ManualDri | undefined => {
@@ -806,6 +825,7 @@ function IrStationPanelOpen() {
                       📷 可見光：偵測 <b className="text-sky-300">{km(preview.visible.d)}</b>、辨認 {km(preview.visible.r)}、識別 {km(preview.visible.i)}
                     </div>
                   )}
+                  <OverRangeNote lenses={overRangeLenses(preview)} cap={capText} />
                 </div>
                 {formMsg && <div className="text-xs text-rose-300">⚠ {formMsg}</div>}
                 <div className="flex gap-1.5">
@@ -1014,6 +1034,7 @@ function IrStationPanelOpen() {
                               📷 偵測 <b className="text-sky-300">{km(rg.visible.d)}</b>、辨認 {km(rg.visible.r)}、識別 {km(rg.visible.i)}
                             </div>
                           )}
+                          <OverRangeNote lenses={overRangeLenses(rg)} cap={capText} />
                         </div>
                       )
                     })}
@@ -1107,6 +1128,13 @@ function IrStationPanelOpen() {
               {coverage && result && (
                 <>
                   {stale && <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">⚠ 站台、條件或手畫的東西改過了，地圖上是舊的結果：按下面「重新計算」。</div>}
+                  {overRange.length > 0 && (
+                    <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs">
+                      {overRange.map(({ s, lenses }) => (
+                        <OverRangeNote key={s.id} who={s.name} lenses={lenses} cap={capText} />
+                      ))}
+                    </div>
+                  )}
                   <div className="flex flex-col gap-2 rounded-xl border border-slate-700 bg-slate-900/40 p-3">
                     <div className="grid grid-cols-2 gap-1.5">
                       <Row label="看哪個鏡頭">

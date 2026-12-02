@@ -21,6 +21,8 @@ import {
   manualDri,
   stationRanges,
   inBlindSector,
+  overRangeLenses,
+  IR_MAX_RANGE_M,
   IR_WEATHER,
   IR_DEFAULT_SETTINGS,
   type IrStation,
@@ -223,4 +225,18 @@ test('顯示設定（鏡頭、畫法）補預設', () => {
   assert.equal(s.sensor, 'thermal')
   assert.equal(s.drawMode, 'notch')
   assert.equal(normalizeIrSettings({ sensor: 'both', drawMode: 'cause' }).sensor, 'both')
+})
+
+test('距離超過地圖上限要點名是哪個鏡頭；剛好等於上限不算', () => {
+  const R = (d: number) => ({ d, r: d / 4, i: d / 8 })
+  assert.deepEqual(overRangeLenses({ thermal: R(10_000), visible: null }), [])
+  assert.deepEqual(overRangeLenses({ thermal: R(IR_MAX_RANGE_M), visible: R(IR_MAX_RANGE_M) }), [])
+  assert.deepEqual(overRangeLenses({ thermal: R(50_000), visible: null }), ['thermal'])
+  assert.deepEqual(overRangeLenses({ thermal: R(10_000), visible: R(45_000) }), ['visible'])
+  assert.deepEqual(overRangeLenses({ thermal: R(41_000), visible: R(60_000) }), ['thermal', 'visible'])
+  // 自己填 60 公里的可見光：照填的用，不在這裡先截掉（截掉就沒辦法提醒了）
+  const st = normalizeIrStation({ name: 'x', lat: 23, lng: 120, visibleManual: { d: 60_000 } })
+  const rg = stationRanges(st, irTarget('person'), IR_WEATHER[0], irContrast('normal'))
+  assert.equal(rg.visible?.d, 60_000)
+  assert.deepEqual(overRangeLenses(rg), ['visible'])
 })
