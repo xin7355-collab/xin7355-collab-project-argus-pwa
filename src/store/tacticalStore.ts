@@ -364,6 +364,12 @@ interface TacticalState {
   /** 抽屜收起時那一排的常用鍵（使用者自己挑；null＝用預設）。 */
   peekIds: string[] | null
 
+  /**
+   * 別的「匯入備份」按鈕讀到風哨的檔案時，把內容交給「匯入風哨」面板（讀完就清掉）。
+   * 不存 localStorage：完整備份裡有風哨的授權碼等憑證，不能留在這支手機的儲存裡。
+   */
+  gpImportText: string | null
+
   // ── 機敏功能鎖（縱深防禦第二層）───────────────────────────
   /** 是否已設定機敏 PIN（設了 → 機敏功能預設隱藏）。 */
   secureHasLock: boolean
@@ -580,6 +586,10 @@ interface TacticalState {
   undoIrDrawPoint: () => void
   setIrTab: (t: 'stations' | 'cond' | 'manual' | 'result') => void
   setPeekIds: (ids: string[] | null) => void
+  /** 打開「匯入風哨」；text 是別的匯入按鈕讀到的檔案內容（沒有就傳 null）。 */
+  openGalepostImport: (text: string | null) => void
+  clearGpImportText: () => void
+  importRadarSites: (list: Omit<RadarSite, 'id'>[]) => void
   setSeaStateField: (f: 'sst' | 'wave') => void
   setSeaStateRange: (r: { min: number; max: number } | null) => void
   setCwaTide: (t: TideEvent[] | null) => void
@@ -765,6 +775,7 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
   irDraw: null,
   irTab: 'stations',
   peekIds: loadPeekIds(),
+  gpImportText: null,
   secureHasLock: isSecureLockSet(),
   secureUnlocked: false,
   securePromptOpen: false,
@@ -1183,6 +1194,15 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
   setPeekIds: (ids) => {
     persistPeekIds(ids)
     set({ peekIds: ids })
+  },
+  // 設定面板不歸 openTool 管：從設定的「匯入還原」轉過來時要一起關，不然兩層疊著、關掉匯入又露出設定
+  openGalepostImport: (text) => set({ gpImportText: text, openTool: 'gpimport', settingsOpen: false }),
+  clearGpImportText: () => set({ gpImportText: null }),
+  importRadarSites: (incoming) => {
+    const added: RadarSite[] = incoming.map((s) => ({ ...s, id: newRadarId() }))
+    const radarSites = [...get().radarSites, ...added]
+    persistRadar(radarSites)
+    set({ radarSites, showRadar: true })
   },
   addIrManual: (m) => {
     const item = normalizeManual(m)

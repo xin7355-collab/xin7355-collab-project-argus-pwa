@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTacticalStore } from '../store/tacticalStore'
+import { looksLikeGalepost } from '../lib/galepostImport'
 import {
   IR_LENSES,
   IR_TARGETS,
@@ -280,6 +281,7 @@ function IrStationPanelOpen() {
   const setIrDraw = useTacticalStore((s) => s.setIrDraw)
   const setShowIr = useTacticalStore((s) => s.setShowIr)
   const setStatus = useTacticalStore((s) => s.setStatus)
+  const openGalepostImport = useTacticalStore((s) => s.openGalepostImport)
   const setOpenTool = useTacticalStore((s) => s.setOpenTool)
   const setSheetSnap = useTacticalStore((s) => s.setSheetSnap)
 
@@ -434,7 +436,10 @@ function IrStationPanelOpen() {
   const importBackup = (file: File) => {
     const reader = new FileReader()
     reader.onload = () => {
-      const parsed = parseIrJson(String(reader.result || ''))
+      const text = String(reader.result || '')
+      // 風哨的檔案（雷達、紅外線、中繼都在裡面）轉給「匯入風哨」照類別分，不回「格式不對」
+      if (looksLikeGalepost(text)) return openGalepostImport(text)
+      const parsed = parseIrJson(text)
       if (!parsed || !parsed.length) {
         setFormMsg('匯入失敗：檔案格式不對，或裡面沒有站台')
         return

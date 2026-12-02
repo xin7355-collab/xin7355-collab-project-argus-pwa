@@ -49,7 +49,7 @@ export function lookoutReachKm(l: Lookout): number {
 const LS_KEY = 'argus.lookout.v1'
 
 /** 補預設，避免舊/損壞紀錄缺欄位→lookoutReachKm NaN→Leaflet 半徑 NaN。 */
-function normalizeLookout(r: Partial<Lookout>): Lookout {
+export function normalizeLookout(r: Partial<Lookout>): Lookout {
   const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
   return {
     id: typeof r.id === 'string' ? r.id : newLookoutId(),

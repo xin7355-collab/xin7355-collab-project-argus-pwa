@@ -425,7 +425,7 @@ export function linkColor(level: LinkStatus['level']): string {
 const LS_KEY = 'argus.radio.v1'
 
 /** 數字欄位補預設，避免舊紀錄缺欄位導致 coverage() 算出 NaN、Leaflet 半徑 NaN。 */
-function normalizeRepeater(r: Partial<Repeater>): Repeater {
+export function normalizeRepeater(r: Partial<Repeater>): Repeater {
   const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
   return {
     id: typeof r.id === 'string' ? r.id : newRepeaterId(),

@@ -208,7 +208,7 @@ export function coverageKm(s: RadarSite): number {
 const LS_KEY = 'argus.radar.v1'
 
 /** 補預設，避免舊/損壞紀錄缺欄位→coverageKm NaN→Leaflet 半徑 NaN。 */
-function normalizeRadarSite(r: Partial<RadarSite>): RadarSite {
+export function normalizeRadarSite(r: Partial<RadarSite>): RadarSite {
   const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
   const types: RadarType[] = ['coast', 'windfarm', 'ship', 'other']
   return {

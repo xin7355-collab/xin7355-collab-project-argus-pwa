@@ -14,6 +14,7 @@ import { setSecurePin, clearSecurePin } from '../lib/secure'
 import { UI_SCALES } from '../lib/uiScale'
 import { SentinelLayerStatus } from './SentinelLayerStatus'
 import { useTacticalStore } from '../store/tacticalStore'
+import { looksLikeGalepost } from '../lib/galepostImport'
 
 /**
  * 設定面板：在 App 裡直接貼金鑰（存 localStorage），免去改環境變數再重新部署的麻煩。
@@ -41,6 +42,7 @@ export function SettingsPanel() {
   const setSecureUnlocked = useTacticalStore((s) => s.setSecureUnlocked)
   const setSecurePromptOpen = useTacticalStore((s) => s.setSecurePromptOpen)
   const setStatus = useTacticalStore((s) => s.setStatus)
+  const openGalepostImport = useTacticalStore((s) => s.openGalepostImport)
   const bumpConfigRev = useTacticalStore((s) => s.bumpConfigRev)
   const configRev = useTacticalStore((s) => s.configRev)
   const [pin1, setPin1] = useState('')
@@ -96,8 +98,11 @@ export function SettingsPanel() {
   const doImport = (file: File) => {
     const reader = new FileReader()
     reader.onload = () => {
+      const text = String(reader.result || '')
+      // 風哨的檔案不是 Argus 的備份：轉給「匯入風哨」，不要回「格式不符」也不要重新載入
+      if (looksLikeGalepost(text)) return openGalepostImport(text)
       try {
-        const n = restoreBackup(String(reader.result))
+        const n = restoreBackup(text)
         alert(`已還原 ${n} 項設定/座標，將重新載入。`)
         location.reload()
       } catch (e) {

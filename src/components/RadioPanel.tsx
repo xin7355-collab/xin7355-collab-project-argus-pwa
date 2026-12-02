@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTacticalStore } from '../store/tacticalStore'
+import { looksLikeGalepost } from '../lib/galepostImport'
 import {
   coverage,
   band,
@@ -118,6 +119,7 @@ export function RadioPanel() {
   const setTerrainBusy = useTacticalStore((s) => s.setTerrainBusy)
   const setTerrainRing = useTacticalStore((s) => s.setTerrainRing)
   const setStatus = useTacticalStore((s) => s.setStatus)
+  const openGalepostImport = useTacticalStore((s) => s.openGalepostImport)
   const unit = useTacticalStore((s) => s.distUnit)
   const openTool = useTacticalStore((s) => s.openTool)
   const setOpenTool = useTacticalStore((s) => s.setOpenTool)
@@ -140,7 +142,10 @@ export function RadioPanel() {
   const importBackup = (file: File) => {
     const reader = new FileReader()
     reader.onload = () => {
-      const parsed = parseRepeatersJson(String(reader.result || ''))
+      const text = String(reader.result || '')
+      // 風哨的檔案（雷達、紅外線、中繼都在裡面）轉給「匯入風哨」照類別分，不回「格式不符」
+      if (looksLikeGalepost(text)) return openGalepostImport(text)
+      const parsed = parseRepeatersJson(text)
       if (!parsed || !parsed.length) {
         alert('匯入失敗：檔案格式不符或沒有中繼台資料')
         return
