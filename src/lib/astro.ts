@@ -60,6 +60,19 @@ export function sunAltitudeDeg(date: Date, lat: number, lng: number): number {
   return altitude(H, rad * lat, c.dec) / rad
 }
 
+/**
+ * 某時某地的太陽方位（度，羅盤方位：0＝正北、90＝正東）。
+ * SunCalc 的方位是「從正南往西量」，這裡換成羅盤方位，跟站台扇區用同一套。
+ */
+export function sunAzimuthDeg(date: Date, lat: number, lng: number): number {
+  const d = toDays(date)
+  const c = sunCoords(d)
+  const H = siderealTime(d, rad * -lng) - c.ra
+  const phi = rad * lat
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(c.dec) * Math.cos(phi))
+  return (((az / rad + 180) % 360) + 360) % 360
+}
+
 // ── 太陽事件時刻 ───────────────────────────────────────────
 const J0 = 0.0009
 function julianCycle(d: number, lw: number) {

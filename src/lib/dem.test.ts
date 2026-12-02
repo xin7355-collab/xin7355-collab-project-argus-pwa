@@ -113,6 +113,16 @@ test('抓不到：重試 3 次後丟 DemError，說要連網——不會把抓�
     },
     retryDelayMs: 1,
   })
-  await assert.rejects(d.heights([[25, 121]]), (e: unknown) => e instanceof DemError && /需要連網/.test(e.message))
+  await assert.rejects(d.heights([[25, 121]]), (e: unknown) => e instanceof DemError && /需要連網/.test(e.message) && /回 503/.test(e.message))
   assert.equal(n, 3)
+})
+
+test('網路斷掉：訊息講「連不上」，不夾瀏覽器的英文（Failed to fetch／Load failed）', async () => {
+  const d = new DemSource({
+    fetchImpl: async () => {
+      throw new TypeError('Load failed')
+    },
+    retryDelayMs: 1,
+  })
+  await assert.rejects(d.heights([[25, 121]]), (e: unknown) => e instanceof DemError && /連不上/.test(e.message) && !/Load failed/.test(e.message))
 })

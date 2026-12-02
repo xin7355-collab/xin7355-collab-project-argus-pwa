@@ -9,7 +9,7 @@ const ALL_MODES = TACTICAL_MODES.filter((m) => m !== 'basic')
 // 跟 App.tsx 掛載的工具面板（openTool）同步。
 const ALL_TOOLS = [
   'layers', 'coord', 'measure', 'rings', 'intercept', 'dr', 'fieldops',
-  'nightops', 'radio', 'lookout', 'radar', 'microwave', 'offline', 'assistant', 'drone',
+  'nightops', 'radio', 'lookout', 'radar', 'microwave', 'offline', 'assistant', 'drone', 'irstation',
 ]
 
 const all = GROUPS.flatMap((g) => g.items)
@@ -48,12 +48,15 @@ test('收起時那一排：都找得到、不超過五格', () => {
   for (const id of PEEK_IDS) assert.ok(findItem(id), `${id} 不在功能清單裡`)
 })
 
-test('機敏鎖上鎖：雷達涵蓋整格不見，其他照常', () => {
+test('機敏鎖上鎖：雷達涵蓋、紅外線站台整格不見，其他照常', () => {
   const locked = visibleGroups({ radarLocked: true }).flatMap((g) => g.items)
   assert.ok(!locked.some((i) => i.id === 'radar'))
+  assert.ok(!locked.some((i) => i.id === 'irstation'), '紅外線站台位置也是機敏資料')
+  assert.ok(locked.some((i) => i.id === 'lookout'), '瞭望哨不歸機敏鎖管')
   assert.ok(locked.some((i) => i.id === 'sar'), '雷達盲搜（模式）不歸機敏鎖管')
   const open = visibleGroups({ radarLocked: false }).flatMap((g) => g.items)
   assert.ok(open.some((i) => i.id === 'radar'))
+  assert.ok(open.some((i) => i.id === 'irstation'))
 })
 
 test('模式標題列拿得到圖示與名稱；工具不算模式', () => {

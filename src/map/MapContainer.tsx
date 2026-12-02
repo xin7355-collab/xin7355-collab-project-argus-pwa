@@ -42,6 +42,7 @@ import { RadarLayer, WindClutterLayer } from './RadarLayer'
 import { RadioLayer } from './RadioLayer'
 import { MicrowaveLayer } from './MicrowaveLayer'
 import { LookoutLayer } from './LookoutLayer'
+import { IrStationLayer } from './IrStationLayer'
 import { RangeRingLayer } from './RangeRingLayer'
 import { InterceptLayer } from './InterceptLayer'
 import { MapInfoBar } from '../components/MapInfoBar'
@@ -136,6 +137,7 @@ export function MapContainer() {
       {map && <RadioLayer map={map} />}
       {map && <MicrowaveLayer map={map} />}
       {map && <LookoutLayer map={map} />}
+      {map && <IrStationLayer map={map} />}
       {map && <RangeRingLayer map={map} />}
       {map && <InterceptLayer map={map} />}
       {map && <MapFlyTo map={map} />}

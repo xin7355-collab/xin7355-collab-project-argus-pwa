@@ -16,7 +16,7 @@
 // 對海上的重點：同一座雷達，對 2m 小艇的涵蓋比 10m 漁船短一截，死角就在那。
 // 目標大小同時影響「高度」(遮蔽) 與「RCS」(回波強度)，兩者都要算進去。
 
-import { nmToKm } from './units'
+import { nmToKm } from './units.ts'
 
 export type RadarType = 'coast' | 'windfarm' | 'ship' | 'other'
 

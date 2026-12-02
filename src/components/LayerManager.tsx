@@ -50,6 +50,9 @@ export function LayerManager() {
   const showLookout = useTacticalStore((s) => s.showLookout)
   const setShowLookout = useTacticalStore((s) => s.setShowLookout)
   const lookouts = useTacticalStore((s) => s.lookouts)
+  const showIr = useTacticalStore((s) => s.showIr)
+  const setShowIr = useTacticalStore((s) => s.setShowIr)
+  const irStations = useTacticalStore((s) => s.irStations)
   const poiHidden = useTacticalStore((s) => s.poiHidden)
   const setPoiHidden = useTacticalStore((s) => s.setPoiHidden)
   const poiPoints = useTacticalStore((s) => s.poiPoints)
@@ -80,7 +83,8 @@ export function LayerManager() {
     (showShoal ? 1 : 0) +
     (showRadar && !radarLocked ? 1 : 0) +
     (showRepeater ? 1 : 0) +
-    (showLookout ? 1 : 0)
+    (showLookout ? 1 : 0) +
+    (showIr && !radarLocked ? 1 : 0)
 
   return (
     <>
@@ -287,6 +291,14 @@ export function LayerManager() {
                     checked={showLookout}
                     onToggle={() => setShowLookout(!showLookout)}
                   />
+                  {!radarLocked && (
+                    <LayerCheck
+                      label={`🌡️ 紅外線站台（${irStations.length}）`}
+                      sub="熱像站台的偵測／辨認範圍＋盲區分原因；點地圖任一點看被什麼擋。用功能清單的 🌡️ 新增管理"
+                      checked={showIr}
+                      onToggle={() => setShowIr(!showIr)}
+                    />
+                  )}
                 </div>
               </div>
             </div>

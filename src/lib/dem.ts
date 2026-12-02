@@ -238,7 +238,8 @@ export class DemSource {
         }
       }
       throw new DemError(
-        `地形圖磚抓不到（${last instanceof Error ? last.message : '連線失敗'}）：需要連網，海上訊號不穩時常見；有訊號時再按一次`,
+        // 瀏覽器的網路錯誤是英文（Chrome「Failed to fetch」、Safari「Load failed」），換成看得懂的
+        `地形圖磚抓不到（${last instanceof DemError ? last.message : '連不上'}）：需要連網，海上訊號不穩時常見；有訊號時再按一次`,
       )
     })()
     this.pending.set(key, p)

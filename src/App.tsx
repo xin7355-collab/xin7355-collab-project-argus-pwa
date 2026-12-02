@@ -16,6 +16,7 @@ import { RadarPanel } from './components/RadarPanel'
 import { RadioPanel } from './components/RadioPanel'
 import { MicrowavePanel } from './components/MicrowavePanel'
 import { LookoutPanel } from './components/LookoutPanel'
+import { IrStationPanel } from './components/IrStationPanel'
 import { InterceptPanel } from './components/InterceptPanel'
 import { DrPanel } from './components/DrPanel'
 import { SecureUnlock } from './components/SecureUnlock'
@@ -69,6 +70,7 @@ export default function App() {
       <RadioPanel />
       <MicrowavePanel />
       <LookoutPanel />
+      <IrStationPanel />
       <InterceptPanel />
       <DrPanel />
       <SecureUnlock />

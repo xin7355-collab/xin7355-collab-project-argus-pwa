@@ -102,6 +102,7 @@ export const GROUPS: LaunchGroup[] = [
       t('radar', '📡', '雷達涵蓋', '沿岸／風電雷達涵蓋與遮蔽'),
       t('microwave', '📶', '微波鏈路', '備用鏈路路徑遮蔽、雨衰'),
       t('lookout', '👁️', '瞭望哨', '目視範圍與死角'),
+      t('irstation', '🌡️', '紅外線', '熱像站台：偵測／辨認距離，盲區分原因（山、建物、防風林、堤防、曲率、浪）'),
       a('gnss', '📵', 'GPS 干擾', '用飛機回報的定位精度推估哪裡有 GPS 干擾；再按一次關掉'),
     ],
   },
@@ -124,14 +125,18 @@ export const GROUPS: LaunchGroup[] = [
 export const PEEK_IDS = ['quickscan', 'ais', 'optical', 'rescue', 'seastate'] as const
 
 export interface LaunchContext {
-  /** 機敏鎖上鎖中——雷達涵蓋整格不出現（外人看不到有這個功能）。 */
+  /** 機敏鎖上鎖中——雷達涵蓋、紅外線站台整格不出現（外人看不到有這個功能）。 */
   radarLocked: boolean
 }
 
-/** 依目前狀態過濾後的分組（上鎖時拿掉雷達涵蓋；空的組不顯示）。 */
+/** 機敏鎖管的工具：站台位置是敏感資料，鎖著時連入口都不出現。 */
+export const LOCKED_TOOLS = ['radar', 'irstation'] as const
+
+/** 依目前狀態過濾後的分組（上鎖時拿掉機敏工具；空的組不顯示）。 */
 export function visibleGroups(ctx: LaunchContext, groups: LaunchGroup[] = GROUPS): LaunchGroup[] {
+  const hide = (i: LaunchItem) => ctx.radarLocked && i.kind === 'tool' && (LOCKED_TOOLS as readonly string[]).includes(i.id)
   return groups
-    .map((g) => ({ ...g, items: g.items.filter((i) => !(i.id === 'radar' && i.kind === 'tool' && ctx.radarLocked)) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => !hide(i)) }))
     .filter((g) => g.items.length > 0)
 }
 

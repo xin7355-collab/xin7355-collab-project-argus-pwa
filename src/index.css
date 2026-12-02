@@ -125,6 +125,39 @@ html.sheet-tall .leaflet-bottom {
   color: #a3e635;
   text-shadow: 0 0 3px #000, 0 0 3px #000;
 }
+/* 紅外線站台記號 + 標籤；擋點 ✕ */
+.ir-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+  line-height: 1;
+  background: rgba(15, 23, 42, 0.85);
+  border: 2px solid #fb923c;
+  border-radius: 50%;
+}
+.ir-label {
+  margin-top: 1px;
+  font: 700 9px ui-monospace, monospace;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+}
+.ir-block {
+  width: 22px;
+  height: 22px;
+  font: 900 18px/22px system-ui, sans-serif;
+  text-align: center;
+  color: #fca5a5;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000;
+}
+/* 涵蓋圖放大時保持格子清楚（不要糊成一片） */
+.ir-overlay {
+  image-rendering: pixelated;
+}
 /* 無線電中繼台記號 + 標籤 */
 .radio-marker {
   display: flex;

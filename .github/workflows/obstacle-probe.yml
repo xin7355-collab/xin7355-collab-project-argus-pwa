@@ -1,0 +1,17 @@
+# 探測紅外線站台用的 OSM 遮蔽物查詢（手動觸發）：語法、回應大小與時間、建物高度資料比例。
+# 只用中性座標、不讀任何 Secret；紀錄只印數字（公開 repo 的紀錄是公開的）。
+name: 探測 OSM 遮蔽物查詢
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node --experimental-strip-types scripts/probe-osm-obstacles.mjs

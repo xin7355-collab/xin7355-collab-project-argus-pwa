@@ -40,6 +40,18 @@ import {
 import { loadRadar, persistRadar, newRadarId, type RadarSite } from '../lib/radar'
 import { loadRepeaters, persistRepeaters, newRepeaterId, type Repeater } from '../lib/radio'
 import { loadLookouts, persistLookouts, newLookoutId, type Lookout } from '../lib/lookout'
+import {
+  loadIrStations,
+  persistIrStations,
+  loadIrSettings,
+  persistIrSettings,
+  newIrId,
+  normalizeIrStation,
+  normalizeIrSettings,
+  type IrStation,
+  type IrSettings,
+} from '../lib/irStation'
+import type { IrCoverage } from '../lib/irCompute'
 import { isSecureLockSet } from '../lib/secure'
 import { loadUiScale, persistUiScale, applyUiScale } from '../lib/uiScale'
 import { loadDistUnit, persistDistUnit, type DistUnit } from '../lib/units'
@@ -327,6 +339,20 @@ interface TacticalState {
   /** 視域計算中。 */
   lookoutBusy: boolean
 
+  // ── 紅外線站台（私密，localStorage；機敏鎖鎖著時整個看不到）─────────
+  irStations: IrStation[]
+  /** 回收桶：最近刪除的站台（可還原，防誤刪）。最多 20 筆，不持久化。 */
+  irTrash: IrStation[]
+  irSettings: IrSettings
+  showIr: boolean
+  irBusy: boolean
+  /** 計算進度（面板顯示）。 */
+  irProgress: string
+  /** 上次計算失敗的原因（講使用者能做什麼）。 */
+  irError: string | null
+  /** 上次的計算結果。不持久化：圖很大，重開 App 再按一次就好。 */
+  irCoverage: IrCoverage | null
+
   // ── 機敏功能鎖（縱深防禦第二層）───────────────────────────
   /** 是否已設定機敏 PIN（設了 → 機敏功能預設隱藏）。 */
   secureHasLock: boolean
@@ -524,6 +550,18 @@ interface TacticalState {
   setLookoutBusy: (v: boolean) => void
   setLookoutRing: (id: string, ring: [number, number][]) => void
   clearLookoutTerrain: () => void
+  setShowIr: (v: boolean) => void
+  addIrStation: (s: Omit<IrStation, 'id'>) => void
+  updateIrStation: (id: string, patch: Partial<IrStation>) => void
+  removeIrStation: (id: string) => void
+  restoreIrStation: (id: string) => void
+  clearIrTrash: () => void
+  importIrStations: (list: Omit<IrStation, 'id'>[]) => void
+  setIrSettings: (patch: Partial<IrSettings>) => void
+  setIrBusy: (v: boolean) => void
+  setIrProgress: (t: string) => void
+  setIrError: (e: string | null) => void
+  setIrCoverage: (c: IrCoverage | null) => void
   setSeaStateField: (f: 'sst' | 'wave') => void
   setSeaStateRange: (r: { min: number; max: number } | null) => void
   setCwaTide: (t: TideEvent[] | null) => void
@@ -697,6 +735,14 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
   lookoutRings: {},
   showLookoutTerrain: false,
   lookoutBusy: false,
+  irStations: loadIrStations(),
+  irTrash: [],
+  irSettings: loadIrSettings(),
+  showIr: false,
+  irBusy: false,
+  irProgress: '',
+  irError: null,
+  irCoverage: null,
   secureHasLock: isSecureLockSet(),
   secureUnlocked: false,
   securePromptOpen: false,
@@ -949,6 +995,7 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
       showRadar: false,
       showRepeater: false,
       showLookout: false,
+      showIr: false,
       compare: null,
     }),
   addRepeater: (r) => {
@@ -1069,6 +1116,54 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
   setLookoutBusy: (v) => set({ lookoutBusy: v }),
   setLookoutRing: (id, ring) => set((st) => ({ lookoutRings: { ...st.lookoutRings, [id]: ring } })),
   clearLookoutTerrain: () => set({ lookoutRings: {}, showLookoutTerrain: false }),
+  setShowIr: (v) => set({ showIr: v }),
+  addIrStation: (s) => {
+    const item = normalizeIrStation({ ...s, id: newIrId() })
+    const irStations = [...get().irStations, item]
+    persistIrStations(irStations)
+    set({ irStations, showIr: true })
+  },
+  updateIrStation: (id, patch) => {
+    const irStations = get().irStations.map((s) => (s.id === id ? normalizeIrStation({ ...s, ...patch, id }) : s))
+    persistIrStations(irStations)
+    set({ irStations })
+  },
+  removeIrStation: (id) => {
+    const st = get()
+    const gone = st.irStations.find((s) => s.id === id)
+    const irStations = st.irStations.filter((s) => s.id !== id)
+    persistIrStations(irStations)
+    set({ irStations, irTrash: gone ? [gone, ...st.irTrash].slice(0, 20) : st.irTrash })
+  },
+  restoreIrStation: (id) => {
+    const st = get()
+    const back = st.irTrash.find((s) => s.id === id)
+    if (!back) return
+    const irStations = [...st.irStations, back]
+    persistIrStations(irStations)
+    set({ irStations, irTrash: st.irTrash.filter((s) => s.id !== id), showIr: true })
+  },
+  clearIrTrash: () => set({ irTrash: [] }),
+  importIrStations: (incoming) => {
+    const added = incoming.map((s) => normalizeIrStation({ ...s, id: newIrId() }))
+    const irStations = [...get().irStations, ...added]
+    persistIrStations(irStations)
+    set({ irStations, showIr: true })
+  },
+  setIrSettings: (patch) => {
+    const irSettings = normalizeIrSettings({ ...get().irSettings, ...patch })
+    persistIrSettings(irSettings)
+    set({ irSettings })
+  },
+  setIrBusy: (v) => set({ irBusy: v }),
+  setIrProgress: (t) => set({ irProgress: t }),
+  setIrError: (e) => set({ irError: e }),
+  setIrCoverage: (c) => {
+    // 舊圖的網址要放掉，不然每算一次就多佔幾 MB 記憶體
+    const old = get().irCoverage
+    if (old && old.imageUrl !== c?.imageUrl) URL.revokeObjectURL(old.imageUrl)
+    set({ irCoverage: c })
+  },
   setSeaStateField: (f) => set({ seaStateField: f }),
   setSeaStateRange: (r) => set({ seaStateRange: r }),
   setCwaTide: (t) => set({ cwaTide: t }),
