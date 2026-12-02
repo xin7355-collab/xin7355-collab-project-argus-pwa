@@ -52,6 +52,7 @@ import {
   type IrSettings,
 } from '../lib/irStation'
 import type { IrCoverage } from '../lib/irCompute'
+import { loadPeekIds, persistPeekIds } from '../lib/launcher'
 import { isSecureLockSet } from '../lib/secure'
 import { loadUiScale, persistUiScale, applyUiScale } from '../lib/uiScale'
 import { loadDistUnit, persistDistUnit, type DistUnit } from '../lib/units'
@@ -353,6 +354,9 @@ interface TacticalState {
   /** 上次的計算結果。不持久化：圖很大，重開 App 再按一次就好。 */
   irCoverage: IrCoverage | null
 
+  /** 抽屜收起時那一排的常用鍵（使用者自己挑；null＝用預設）。 */
+  peekIds: string[] | null
+
   // ── 機敏功能鎖（縱深防禦第二層）───────────────────────────
   /** 是否已設定機敏 PIN（設了 → 機敏功能預設隱藏）。 */
   secureHasLock: boolean
@@ -562,6 +566,7 @@ interface TacticalState {
   setIrProgress: (t: string) => void
   setIrError: (e: string | null) => void
   setIrCoverage: (c: IrCoverage | null) => void
+  setPeekIds: (ids: string[] | null) => void
   setSeaStateField: (f: 'sst' | 'wave') => void
   setSeaStateRange: (r: { min: number; max: number } | null) => void
   setCwaTide: (t: TideEvent[] | null) => void
@@ -743,6 +748,7 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
   irProgress: '',
   irError: null,
   irCoverage: null,
+  peekIds: loadPeekIds(),
   secureHasLock: isSecureLockSet(),
   secureUnlocked: false,
   securePromptOpen: false,
@@ -1158,6 +1164,10 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
   setIrBusy: (v) => set({ irBusy: v }),
   setIrProgress: (t) => set({ irProgress: t }),
   setIrError: (e) => set({ irError: e }),
+  setPeekIds: (ids) => {
+    persistPeekIds(ids)
+    set({ peekIds: ids })
+  },
   setIrCoverage: (c) => {
     // 舊圖的網址要放掉，不然每算一次就多佔幾 MB 記憶體
     const old = get().irCoverage
