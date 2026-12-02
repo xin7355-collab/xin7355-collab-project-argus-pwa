@@ -20,15 +20,15 @@
 | 名稱 | 星數 | 最近更新 | 授權 | 實際在做什麼 | 合不合用 |
 |---|---|---|---|---|---|
 | [inveneo/RFAnalysisJS](https://github.com/inveneo/RFAnalysisJS) | 19 | 2017-11 | GPL-3.0 | 無線電鏈路的地形剖面 | ✗ GPL、八年沒更新 |
-| [lperezmo/viewshed](https://github.com/lperezmo/viewshed) | — | — | AGPL-3.0 | ArcGIS 上的視域 | ✗ AGPL、要 ArcGIS |
-| [virtualcitySYSTEMS/map-viewshed](https://github.com/virtualcitySYSTEMS/map-viewshed)（npm `@vcmap/viewshed` 4.1.1） | — | — | MIT | VC Map 3D 引擎的外掛 | ✗ 綁 3D 引擎 |
-| npm `cesiumjs-open-sensor` | — | — | — | Cesium 的感測器錐體 | ✗ 綁 Cesium、手機吃不消 |
-| [Aiooioo/arcgis-jsapi-viewshed](https://github.com/Aiooioo/arcgis-jsapi-viewshed) 等 | 0–1 | — | 沒附授權 | ArcGIS／展示用 | ✗ 不能抄 |
+| [lperezmo/viewshed](https://github.com/lperezmo/viewshed) | 沒查 | 沒查 | AGPL-3.0 | ArcGIS 上的視域 | ✗ AGPL、要 ArcGIS |
+| [virtualcitySYSTEMS/map-viewshed](https://github.com/virtualcitySYSTEMS/map-viewshed)（npm `@vcmap/viewshed` 4.1.1） | 沒查 | 沒查 | MIT | VC Map 3D 引擎的外掛 | ✗ 綁 3D 引擎 |
+| npm `cesiumjs-open-sensor` | 沒查 | 沒查 | 沒查 | Cesium 的感測器錐體 | ✗ 綁 Cesium、手機吃不消 |
+| [Aiooioo/arcgis-jsapi-viewshed](https://github.com/Aiooioo/arcgis-jsapi-viewshed) 等 | 0–1 | 沒查 | 沒附授權 | ArcGIS／展示用 | ✗ 不能抄 |
 
 ### 我們要做、它們都沒有的
 
 1. **盲區分原因**：每一塊看不到的地方要講是被什麼擋（山、低窪、建物、樹林、堤防、曲率、俯角、扇區外、浪）。
-2. **熱像儀的偵測／辨認／識別距離（DRI）**，再依濕度、霧、雨折減——海邊潮濕對長波紅外線影響很大。
+2. **熱像儀的偵測／辨認／識別距離（DRI）**，再依濕度、霧、雨折減。海邊潮濕對長波紅外線影響很大。
 3. **手機上算得動**：Web Worker 算、免金鑰資料、看過的地方離線也能算。
 
 ### 資料來源（都免金鑰）
@@ -49,7 +49,7 @@
 
 | 地點 | 結果 | 回應 | 等多久 | 建物 | 有標高度或樓層 |
 |---|---|---|---|---|---|
-| 苗栗通霄海邊（鄉村） | 502 伺服器滿載 | — | 0.5 秒 | — | — |
+| 苗栗通霄海邊（鄉村） | 502 伺服器滿載 | 無 | 0.5 秒 | 無 | 無 |
 | 嘉義東石一帶（漁村） | 200 | 0.44 MB | 41 秒 | 723 棟 | 0% |
 | 高雄鼓山一帶（都市） | 200 | 1.26 MB | 55 秒 | 1,434 棟 | 9% |
 

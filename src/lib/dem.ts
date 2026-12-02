@@ -2,7 +2,7 @@
 //
 // 為什麼不再用 Open-Meteo 查地形：它的免費額度「照座標數」算，每分鐘 600 個。
 // 實測（scripts/probe-dem.mjs）一次 100 個座標連續送，第 7 次就回 429；地形遮蔽一次約 1,000 點，
-// 一按就一定撞到——這就是「地形高程取得失敗，可能是高程服務暫時限流」的原因。
+// 一按就一定撞到。這就是「地形高程取得失敗，可能是高程服務暫時限流」的原因。
 // 而且每天只有 10,000 個，按個十次連風場、天氣都會整天抓不到。
 //
 // AWS Terrain Tiles（Mapzen／Tilezen 公開資料集，免金鑰、CORS 開放）：每張 256×256 的 PNG 把高度編成顏色，
@@ -14,7 +14,7 @@
 // 資料來源要註明：「地形：AWS Terrain Tiles（Mapzen，SRTM 等）」。
 //
 // 這個檔案 App、Web Worker、Node 測試共用：PNG 自己解（DecompressionStream 解壓），
-// 不靠 canvas——canvas 讀像素可能被色彩管理改到 RGB，Worker 裡也不一定有 canvas。
+// 不靠 canvas：canvas 讀像素可能被色彩管理改到 RGB，Worker 裡也不一定有 canvas。
 
 export const TERRARIUM_BASE = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium'
 export const DEM_MAX_ZOOM = 12
@@ -192,7 +192,7 @@ export interface DemOptions {
 
 /**
  * 地形高程來源：抓圖磚、解碼、記住、取樣。
- * 抓不到就丟 DemError（訊息可以直接給使用者看）——不會把抓不到的地方當成 0 公尺默默算下去，
+ * 抓不到就丟 DemError（訊息可以直接給使用者看），不會把抓不到的地方當成 0 公尺默默算下去，
  * 那樣整座山會「不見」，算出不存在的涵蓋。
  */
 export class DemSource {

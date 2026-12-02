@@ -118,7 +118,7 @@ export function IrStationLayer({ map }: { map: L.Map }) {
         const line = `${run.station.name}：距 ${km(h.dM)}、方位 ${Math.round(h.bearingDeg)}°｜${hi.emoji} ${hi.label}${h.blockM > 0 && h.cls !== CLS.B_TREE ? `（擋點在 ${km(h.blockM)} 處）` : ''}`
         box.appendChild(el('div', line, 'margin-top:4px;padding-top:4px;border-top:1px solid #334155'))
       }
-      // 盲區：把擋點標出來（最有用的資訊——是哪一棟、哪一段林子、哪道稜線）
+      // 盲區：把擋點標出來。這是最有用的資訊：是哪一棟、哪一段林子、哪道稜線
       if (best.blockM > 0 && CLASS_INFO[best.cls].blind && best.cls !== CLS.B_NEAR && best.cls !== CLS.B_SECTOR) {
         const r = coverage.out.results[best.station]
         const p = offset(r, best.blockM, best.bearingDeg)

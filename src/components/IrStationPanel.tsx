@@ -787,7 +787,7 @@ function IrStationPanelOpen() {
                     </div>
                     {coverage.obstacleErrors.map((m) => (
                       <div key={m} className="mt-1 text-xs text-rose-300">
-                        ⚠ {m}——這站只算了地形，建物、樹林擋的盲區沒算到，有訊號時再按一次。
+                        ⚠ {m}（這站只算了地形：建物、樹林擋的盲區沒算到，有訊號時再按一次）
                       </div>
                     ))}
                     {coverage.out.results.some((r) => r.ownStructureIgnored) && (

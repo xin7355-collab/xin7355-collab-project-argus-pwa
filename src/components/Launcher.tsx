@@ -76,7 +76,7 @@ const EXAMPLES = ['熱像', '颱風', '落海', '量距離', '無人機']
  * 全部功能：依「要做什麼事」分組，一屏看完不用橫滑；上面可以直接打字找。
  *
  * 不放「最近用過」那一排：收起時的五格已經是常用鍵，再放一排最近用過，同一個按鈕會出現三次。
- * 常用鍵不會自己換位置——海上搖晃時靠位置記憶按；要換由使用者自己挑（★ 常用）。
+ * 常用鍵不會自己換位置：海上搖晃時靠位置記憶按；要換由使用者自己挑（★ 常用）。
  */
 export function Launcher() {
   const radarLocked = useTacticalStore((s) => s.secureHasLock && !s.secureUnlocked)
@@ -169,7 +169,7 @@ export function Launcher() {
 
       {picking && (
         <div className="rounded-xl border border-amber-400/40 bg-amber-400/5 px-3 py-2 text-xs leading-relaxed text-amber-100">
-          點格子加入或移出「常用」——抽屜收起時那一排（最多 {MAX_PEEK} 個，照點的順序排）。
+          點格子加入或移出「常用」，也就是抽屜收起時那一排（最多 {MAX_PEEK} 個，照點的順序排）。
           {pickMsg && <div className="mt-1 text-rose-300">⚠ {pickMsg}</div>}
           <button onClick={() => setPeekIds(null)} className="mt-1 block min-h-[2rem] text-amber-300 underline active:scale-95">
             恢復預設

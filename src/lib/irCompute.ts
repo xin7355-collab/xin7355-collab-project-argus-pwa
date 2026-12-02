@@ -2,9 +2,9 @@
 //
 // 主執行緒只做「抓資料」（地形圖磚走 dem.ts 的共用快取與 service worker 快取；
 // OSM 走 overpassClient 的鏡像輪替與冷卻），重的視線計算與畫圖都在 Worker。
-// 瀏覽器不支援 module Worker（極舊的 iOS）就退回主執行緒算——慢一點、會卡一下，但算得出來。
+// 瀏覽器不支援 module Worker（極舊的 iOS）就退回主執行緒算：慢一點、會卡一下，但算得出來。
 //
-// OSM 抓不到不是整個失敗：照樣用地形算，但結果要講「這次沒有建物、樹林，盲區會偏少」——
+// OSM 抓不到不是整個失敗：照樣用地形算，但結果要講「這次沒有建物、樹林，盲區會偏少」，
 // 不默默交出看起來完整、其實少算一大塊的圖。
 
 import { dem, chooseZoom, tilesForBbox, type Bbox, type DemTile } from './dem'

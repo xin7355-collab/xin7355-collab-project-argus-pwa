@@ -23,7 +23,7 @@ function doneText(cov: Awaited<ReturnType<typeof computeIrCoverage>>): string {
  * 按「計算涵蓋與盲區」。面板關掉也會算完（狀態在 store），算完把圖層打開。
  *
  * 分兩段：先用地形（加上手機裡存過的建物樹林）馬上畫出一版；沒存過的站再向 OpenStreetMap 抓，
- * 抓到重算一次——公共伺服器實測要等 40 秒到 1 分鐘，不能讓人對著空白乾等。
+ * 抓到重算一次。公共伺服器實測要等 40 秒到 1 分鐘，不能讓人對著空白乾等。
  * 失敗時紅字講原因與能做什麼；按「停止」不算失敗（第一版留著）。
  */
 export async function runIrCoverage(): Promise<void> {

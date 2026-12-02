@@ -126,7 +126,7 @@ export const PEEK_IDS = ['quickscan', 'ais', 'optical', 'rescue', 'seastate'] as
 export const MAX_PEEK = 5
 
 export interface LaunchContext {
-  /** 機敏鎖上鎖中——雷達涵蓋、紅外線站台整格不出現（外人看不到有這個功能）。 */
+  /** 機敏鎖上鎖中：雷達涵蓋、紅外線站台整格不出現（外人看不到有這個功能）。 */
   radarLocked: boolean
 }
 
