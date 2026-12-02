@@ -106,7 +106,7 @@ export function SearchBar() {
             e.preventDefault()
             void submit()
           }}
-          className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-600/80 bg-tactical-bg/95 pl-4 pr-2 shadow-lg backdrop-blur focus-within:border-tactical-cyan/70"
+          className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-600/80 bg-tactical-bg/95 pl-4 pr-2 shadow-lg focus-within:border-tactical-cyan/70"
           role="search"
         >
           <span className="shrink-0 text-base text-slate-400" aria-hidden>
@@ -141,7 +141,7 @@ export function SearchBar() {
       </div>
 
       {(results || msg || (shipHits.length > 0 && !hideShips)) && (
-        <div className="pointer-events-auto max-h-[50vh] overflow-y-auto rounded-2xl border border-slate-700 bg-tactical-bg/95 p-1.5 shadow-lg backdrop-blur">
+        <div className="pointer-events-auto max-h-[50vh] overflow-y-auto rounded-2xl border border-slate-700 bg-tactical-bg/95 p-1.5 shadow-lg">
           {!hideShips &&
             shipHits.map((v) => (
               <button

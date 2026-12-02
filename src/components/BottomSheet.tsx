@@ -207,7 +207,7 @@ export function BottomSheet({
 
   return (
     <div
-      className="pointer-events-auto absolute inset-x-0 bottom-0 z-[1000] flex flex-col rounded-t-2xl border-t border-slate-700/80 bg-tactical-bg/95 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] backdrop-blur md:left-3 md:right-auto md:w-[26rem]"
+      className="pointer-events-auto absolute inset-x-0 bottom-0 z-[1000] flex flex-col rounded-t-2xl border-t border-slate-700/80 bg-tactical-bg/95 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] md:left-3 md:right-auto md:w-[26rem]"
       style={{
         height: hs.full,
         transform: `translateY(${hs.full - shown}px)`,

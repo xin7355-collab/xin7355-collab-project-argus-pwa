@@ -22,16 +22,34 @@ export function MapInfoBar({ map }: { map: L.Map }) {
   })
 
   useEffect(() => {
-    const update = () => {
+    const read = () => {
       const c = map.getCenter()
-      const v = { lat: c.lat, lng: c.lng, zoom: map.getZoom() }
-      setCenter(v)
-      setMapView(v) // 供「在畫面中心新增點位」讀取
+      return { lat: c.lat, lng: c.lng, zoom: map.getZoom() }
     }
-    update()
-    map.on('move zoom', update)
+    // 左上角座標：拖動中每個畫格最多更新一次，只重畫這一小塊。
+    let raf = 0
+    const onMove = () => {
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        setCenter(read())
+      })
+    }
+    // 共用的「畫面中心」（各面板「用畫面中心」讀它）：地圖停下來才更新。
+    // 以前拖動中每格都寫進共用狀態，17 個訂閱它的元件（含沒打開的面板）跟著每格重算——
+    // 實測（CPU 降速 4 倍）拖地圖時最耗時的就是這個，連沒開的日月光照都在重算月亮。
+    const onEnd = () => {
+      const v = read()
+      setCenter(v)
+      setMapView(v)
+    }
+    onEnd()
+    map.on('move', onMove)
+    map.on('moveend zoomend', onEnd)
     return () => {
-      map.off('move zoom', update)
+      cancelAnimationFrame(raf)
+      map.off('move', onMove)
+      map.off('moveend zoomend', onEnd)
     }
   }, [map, setMapView])
 
@@ -69,14 +87,10 @@ export function MapInfoBar({ map }: { map: L.Map }) {
         ◎ {coord} · z{Math.round(center.zoom)}
       </span>
       {imgTime && (
-        <span className="w-fit rounded bg-slate-900/80 px-2 py-0.5 font-mono text-[0.625rem] text-amber-300">
-          {imgTime}
-        </span>
+        <span className="w-fit rounded bg-slate-900/80 px-2 py-0.5 font-mono text-[0.625rem] text-amber-300">{imgTime}</span>
       )}
       {aisAge && (
-        <span className="w-fit rounded bg-slate-900/80 px-2 py-0.5 font-mono text-[0.625rem] text-tactical-alert">
-          {aisAge}
-        </span>
+        <span className="w-fit rounded bg-slate-900/80 px-2 py-0.5 font-mono text-[0.625rem] text-tactical-alert">{aisAge}</span>
       )}
     </div>
   )

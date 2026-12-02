@@ -262,7 +262,7 @@ export function DronePanel() {
 
   return (
     <div
-      className="pointer-events-auto fixed inset-x-0 bottom-0 z-[1500] max-h-[55vh] overflow-y-auto rounded-t-xl border-t border-slate-700 bg-tactical-bg/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-2xl backdrop-blur md:inset-x-auto md:bottom-3 md:right-3 md:max-h-[80vh] md:w-[26rem] md:rounded-xl md:border"
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-[1500] max-h-[55vh] overflow-y-auto rounded-t-xl border-t border-slate-700 bg-tactical-bg/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-2xl md:inset-x-auto md:bottom-3 md:right-3 md:max-h-[80vh] md:w-[26rem] md:rounded-xl md:border"
       role="dialog"
       aria-label="無人機"
     >
