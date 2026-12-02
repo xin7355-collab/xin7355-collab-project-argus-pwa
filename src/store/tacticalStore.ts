@@ -52,6 +52,7 @@ import {
   type IrSettings,
 } from '../lib/irStation'
 import type { IrCoverage } from '../lib/irCompute'
+import { loadManual, persistManual, normalizeManual, type ManualShape, type IrDraw } from '../lib/irManual'
 import { loadPeekIds, persistPeekIds } from '../lib/launcher'
 import { isSecureLockSet } from '../lib/secure'
 import { loadUiScale, persistUiScale, applyUiScale } from '../lib/uiScale'
@@ -353,6 +354,12 @@ interface TacticalState {
   irError: string | null
   /** 上次的計算結果。不持久化：圖很大，重開 App 再按一次就好。 */
   irCoverage: IrCoverage | null
+  /** 手畫的障礙物與盲區（所有站共用，存本機）。 */
+  irManual: ManualShape[]
+  /** 正在地圖上畫的那一個；null＝沒在畫。 */
+  irDraw: IrDraw | null
+  /** 紅外線面板目前的分頁（畫完回到「手動」分頁）。 */
+  irTab: 'stations' | 'cond' | 'manual' | 'result'
 
   /** 抽屜收起時那一排的常用鍵（使用者自己挑；null＝用預設）。 */
   peekIds: string[] | null
@@ -566,6 +573,12 @@ interface TacticalState {
   setIrProgress: (t: string) => void
   setIrError: (e: string | null) => void
   setIrCoverage: (c: IrCoverage | null) => void
+  addIrManual: (m: Omit<ManualShape, 'id'>) => boolean
+  removeIrManual: (id: string) => void
+  setIrDraw: (d: IrDraw | null) => void
+  addIrDrawPoint: (p: [number, number]) => void
+  undoIrDrawPoint: () => void
+  setIrTab: (t: 'stations' | 'cond' | 'manual' | 'result') => void
   setPeekIds: (ids: string[] | null) => void
   setSeaStateField: (f: 'sst' | 'wave') => void
   setSeaStateRange: (r: { min: number; max: number } | null) => void
@@ -748,6 +761,9 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
   irProgress: '',
   irError: null,
   irCoverage: null,
+  irManual: loadManual(),
+  irDraw: null,
+  irTab: 'stations',
   peekIds: loadPeekIds(),
   secureHasLock: isSecureLockSet(),
   secureUnlocked: false,
@@ -1168,6 +1184,29 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
     persistPeekIds(ids)
     set({ peekIds: ids })
   },
+  addIrManual: (m) => {
+    const item = normalizeManual(m)
+    if (!item) return false
+    const irManual = [...get().irManual, item]
+    persistManual(irManual)
+    set({ irManual, showIr: true })
+    return true
+  },
+  removeIrManual: (id) => {
+    const irManual = get().irManual.filter((m) => m.id !== id)
+    persistManual(irManual)
+    set({ irManual })
+  },
+  setIrDraw: (d) => set({ irDraw: d }),
+  addIrDrawPoint: (p) => {
+    const d = get().irDraw
+    if (d && d.pts.length < 200) set({ irDraw: { ...d, pts: [...d.pts, p] } })
+  },
+  undoIrDrawPoint: () => {
+    const d = get().irDraw
+    if (d) set({ irDraw: { ...d, pts: d.pts.slice(0, -1) } })
+  },
+  setIrTab: (t) => set({ irTab: t }),
   setIrCoverage: (c) => {
     // 舊圖的網址要放掉，不然每算一次就多佔幾 MB 記憶體
     const old = get().irCoverage

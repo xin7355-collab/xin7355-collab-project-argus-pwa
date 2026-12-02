@@ -107,7 +107,7 @@ export function Launcher() {
     radio: repeaters.length,
     lookout: lookouts.length,
     radar: radarLocked ? 0 : radarSites.length,
-    irstation: radarLocked ? 0 : irStations.length,
+    irstation: irStations.length,
     fieldops: poiPoints.length,
   }
 

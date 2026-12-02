@@ -17,6 +17,7 @@ import { RadioPanel } from './components/RadioPanel'
 import { MicrowavePanel } from './components/MicrowavePanel'
 import { LookoutPanel } from './components/LookoutPanel'
 import { IrStationPanel } from './components/IrStationPanel'
+import { IrDrawBar } from './components/IrDrawBar'
 import { InterceptPanel } from './components/InterceptPanel'
 import { DrPanel } from './components/DrPanel'
 import { SecureUnlock } from './components/SecureUnlock'
@@ -58,6 +59,7 @@ export default function App() {
         style={{ bottom: 'calc(var(--sheet-h) + 0.75rem)' }}
       >
         <MeasureControl />
+        <IrDrawBar />
         <RangeRingControl />
         <InterceptControl />
         <Toast />

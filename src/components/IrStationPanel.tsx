@@ -7,10 +7,11 @@ import {
   IR_CONTRAST,
   IR_OBSTACLE_KM,
   IR_OPACITY,
+  MAX_BLIND_SECTORS,
   irTarget,
   irWeather,
   irContrast,
-  stationDri,
+  stationRanges,
   nearBlindRadiusM,
   horizonM,
   irKFactor,
@@ -21,15 +22,18 @@ import {
   parseIrJson,
   type IrStation,
   type IrBand,
+  type ManualDri,
 } from '../lib/irStation'
 import { RADAR_PROP_MODES } from '../lib/radar'
 import { irInputsKey } from '../lib/irCompute'
 import { fetchIrWeatherNow, fetchSeaNow } from '../lib/irWeather'
-import { CLASS_INFO, CLS, N_CLS } from '../lib/viewshed'
+import { CLASS_INFO, CLS, N_CLS, coverageOutline, sensorDri } from '../lib/viewshed'
+import { MANUAL_KINDS, manualKind, type ManualKind } from '../lib/irManual'
+import { coverageKml } from '../lib/irExport'
 import { formatDist } from '../lib/units'
 import { saveOrShareText, saveResultMsg } from '../lib/fileShare'
 import { CoordField } from './CoordField'
-import { runIrCoverage, stopIrCoverage, seaShares } from './irRunner'
+import { runIrCoverage, stopIrCoverage, seaShares, redrawIrCoverage } from './irRunner'
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 const pct = (v: number) => `${v >= 0.095 ? Math.round(v * 100) : (v * 100).toFixed(1)}%`
@@ -67,17 +71,27 @@ const DEPRESSIONS = [
 const MASTS = [5, 10, 20, 30, 50]
 const WAVES = [0, 0.5, 1, 1.5, 2, 3]
 
+type RUnit = 'm' | 'km' | 'nm'
+const UNIT_M: Record<RUnit, number> = { m: 1, km: 1000, nm: 1852 }
+const UNIT_LABEL: Record<RUnit, string> = { m: '公尺', km: '公里', nm: '浬' }
+
 const inputCls = 'min-h-[2.5rem] w-full rounded-lg border border-slate-600 bg-slate-800 px-2.5 text-sm text-slate-100'
 const btnCls = 'min-h-[2.5rem] rounded-lg border px-3 text-sm font-semibold active:scale-95 disabled:opacity-50'
 
 function Row({ label, children, note }: { label: string; children: ReactNode; note?: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1">
+    <label className="flex min-w-0 flex-col gap-1">
       <span className="text-xs text-slate-300">{label}</span>
       {children}
       {note && <span className="text-[0.6875rem] leading-snug text-slate-400">{note}</span>}
     </label>
   )
+}
+
+interface SectorDraft {
+  from: string
+  to: string
+  fromM: string
 }
 
 interface Draft {
@@ -94,6 +108,16 @@ interface Draft {
   panWidthDeg: number
   panCenterDeg: number
   maxDepressionDeg: number
+  thermalMode: 'spec' | 'manual'
+  tD: string
+  tR: string
+  tI: string
+  hasVis: boolean
+  vD: string
+  vR: string
+  vI: string
+  rUnit: RUnit
+  sectors: SectorDraft[]
 }
 
 const EMPTY: Draft = {
@@ -110,10 +134,27 @@ const EMPTY: Draft = {
   panWidthDeg: 360,
   panCenterDeg: 270,
   maxDepressionDeg: 90,
+  thermalMode: 'spec',
+  tD: '',
+  tR: '',
+  tI: '',
+  hasVis: false,
+  vD: '',
+  vR: '',
+  vI: '',
+  rUnit: 'm',
+  sectors: [],
+}
+
+const numStr = (v: number | undefined) => (v === undefined ? '' : String(Math.round(v * 100) / 100))
+const posNum = (v: string): number | undefined => {
+  const x = parseFloat(v)
+  return Number.isFinite(x) && x > 0 ? x : undefined
 }
 
 function draftOf(s: IrStation): Draft {
   return {
+    ...EMPTY,
     name: s.name,
     pos: 'coord',
     lat: String(s.lat),
@@ -127,17 +168,76 @@ function draftOf(s: IrStation): Draft {
     panWidthDeg: s.panWidthDeg,
     panCenterDeg: s.panCenterDeg,
     maxDepressionDeg: s.maxDepressionDeg,
+    thermalMode: s.thermalMode === 'manual' ? 'manual' : 'spec',
+    tD: numStr(s.thermalManual?.d),
+    tR: numStr(s.thermalManual?.r),
+    tI: numStr(s.thermalManual?.i),
+    hasVis: !!s.visibleManual,
+    vD: numStr(s.visibleManual?.d),
+    vR: numStr(s.visibleManual?.r),
+    vI: numStr(s.visibleManual?.i),
+    rUnit: 'm',
+    sectors: (s.blindSectors ?? []).map((b) => ({ from: String(b.fromDeg), to: String(b.toDeg), fromM: String(b.fromM) })),
   }
 }
 
+/** 偵測／辨認／識別三格＋單位。只有偵測必填。 */
+function DriFields({
+  title,
+  d,
+  r,
+  i,
+  unit,
+  onChange,
+  onUnit,
+  note,
+}: {
+  title: string
+  d: string
+  r: string
+  i: string
+  unit: RUnit
+  onChange: (p: { d?: string; r?: string; i?: string }) => void
+  onUnit: (u: RUnit) => void
+  note?: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg border border-slate-700/70 p-2">
+      <div className="text-xs font-semibold text-slate-200">{title}</div>
+      <div className="grid grid-cols-[1fr_auto] gap-1.5">
+        <Row label="偵測（看得到有東西）">
+          <input type="number" inputMode="decimal" value={d} onChange={(e) => onChange({ d: e.target.value })} placeholder="必填" className={inputCls} />
+        </Row>
+        <Row label="單位">
+          <select value={unit} onChange={(e) => onUnit(e.target.value as RUnit)} className={`${inputCls} w-20`}>
+            {(Object.keys(UNIT_LABEL) as RUnit[]).map((u) => (
+              <option key={u} value={u}>
+                {UNIT_LABEL[u]}
+              </option>
+            ))}
+          </select>
+        </Row>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        <Row label="辨認（分得出人、船）">
+          <input type="number" inputMode="decimal" value={r} onChange={(e) => onChange({ r: e.target.value })} placeholder="選填" className={inputCls} />
+        </Row>
+        <Row label="識別（看得出是誰）">
+          <input type="number" inputMode="decimal" value={i} onChange={(e) => onChange({ i: e.target.value })} placeholder="選填" className={inputCls} />
+        </Row>
+      </div>
+      {note && <span className="text-[0.6875rem] leading-snug text-slate-400">{note}</span>}
+    </div>
+  )
+}
+
 /**
- * 🌡️ 紅外線站台：熱像儀的偵測／辨認／識別範圍，盲區分原因（山、低窪、建物、防風林、堤防、曲率、俯角、扇區、浪）。
- * 跟雷達一樣屬機敏資料：機敏鎖鎖著時整個看不到。面板沒開時不掛（不訂閱 store、不算東西）。
+ * 🌡️ 紅外線站台：熱像＋可見光兩個鏡頭的偵測／辨認／識別範圍，盲區畫成缺角或照原因上色，
+ * 可以自己填距離、設遮蔽方位、在地圖上畫障礙物與盲區。面板沒開時不掛（不訂閱 store、不算東西）。
  */
 export function IrStationPanel() {
   const open = useTacticalStore((s) => s.openTool === 'irstation')
-  const locked = useTacticalStore((s) => s.secureHasLock && !s.secureUnlocked)
-  if (!open || locked) return null
+  if (!open) return null
   return <IrStationPanelOpen />
 }
 
@@ -145,6 +245,7 @@ function IrStationPanelOpen() {
   const stations = useTacticalStore((s) => s.irStations)
   const trash = useTacticalStore((s) => s.irTrash)
   const settings = useTacticalStore((s) => s.irSettings)
+  const manual = useTacticalStore((s) => s.irManual)
   const busy = useTacticalStore((s) => s.irBusy)
   const progress = useTacticalStore((s) => s.irProgress)
   const error = useTacticalStore((s) => s.irError)
@@ -152,6 +253,8 @@ function IrStationPanelOpen() {
   const unit = useTacticalStore((s) => s.distUnit)
   const mapView = useTacticalStore((s) => s.mapView)
   const ownPosition = useTacticalStore((s) => s.ownPosition)
+  const tab = useTacticalStore((s) => s.irTab)
+  const setTab = useTacticalStore((s) => s.setIrTab)
   const addIrStation = useTacticalStore((s) => s.addIrStation)
   const updateIrStation = useTacticalStore((s) => s.updateIrStation)
   const removeIrStation = useTacticalStore((s) => s.removeIrStation)
@@ -159,31 +262,46 @@ function IrStationPanelOpen() {
   const clearIrTrash = useTacticalStore((s) => s.clearIrTrash)
   const importIrStations = useTacticalStore((s) => s.importIrStations)
   const setIrSettings = useTacticalStore((s) => s.setIrSettings)
+  const removeIrManual = useTacticalStore((s) => s.removeIrManual)
+  const setIrDraw = useTacticalStore((s) => s.setIrDraw)
+  const setShowIr = useTacticalStore((s) => s.setShowIr)
   const setStatus = useTacticalStore((s) => s.setStatus)
   const setOpenTool = useTacticalStore((s) => s.setOpenTool)
   const setSheetSnap = useTacticalStore((s) => s.setSheetSnap)
 
-  const [tab, setTab] = useState<'stations' | 'cond' | 'result'>(stations.length ? (coverage ? 'result' : 'cond') : 'stations')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const [formMsg, setFormMsg] = useState('')
   const [fetchMsg, setFetchMsg] = useState('')
   const [fetching, setFetching] = useState(false)
+  const [mk, setMk] = useState<{ kind: ManualKind; closed: boolean; heightM: number; name: string }>({ kind: 'building', closed: true, heightM: 10, name: '' })
   const fileRef = useRef<HTMLInputElement | null>(null)
 
   const target = irTarget(settings.targetId)
   const weather = irWeather(settings)
   const contrast = irContrast(settings.contrastId)
   const k = irKFactor(settings.propId)
-  const stale = coverage ? coverage.key !== irInputsKey(stations, settings) : false
+  const stale = coverage ? coverage.key !== irInputsKey(stations, settings, manual) : false
   const km = (m: number) => formatDist(m / 1000, unit, m < 1852 ? 2 : 1)
+  const anyVis = stations.some((s) => !s.off && s.visibleManual)
+  const sensorLabel = settings.sensor === 'visible' ? '可見光' : settings.sensor === 'both' ? '熱像＋可見光' : '熱像'
 
   const set = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }))
-  const draftStation = (): Omit<IrStation, 'id'> | null => {
+  const toManual = (d: string, r: string, i: string): ManualDri | undefined => {
+    const u = UNIT_M[draft.rUnit]
+    const D = posNum(d)
+    if (!D) return undefined
+    const R = posNum(r)
+    const I = posNum(i)
+    return { d: D * u, r: R ? R * u : undefined, i: I ? I * u : undefined }
+  }
+
+  /** 表單 → 站台；不合法回錯誤訊息（講要改哪裡）。 */
+  const draftStation = (): Omit<IrStation, 'id'> | string => {
     let lat: number
     let lng: number
     if (draft.pos === 'gps') {
-      if (!ownPosition) return null
+      if (!ownPosition) return '還沒有 GPS 定位：改用「畫面中心」或手動座標'
       lat = ownPosition.lat
       lng = ownPosition.lng
     } else if (draft.pos === 'center') {
@@ -192,7 +310,18 @@ function IrStationPanelOpen() {
     } else {
       lat = parseFloat(draft.lat)
       lng = parseFloat(draft.lng)
-      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return '座標不對：緯度 −90～90、經度 −180～180'
+    }
+    const thermalManual = toManual(draft.tD, draft.tR, draft.tI)
+    if (draft.thermalMode === 'manual' && !thermalManual) return '熱像選了「自己填距離」：偵測距離要填'
+    const visibleManual = draft.hasVis ? toManual(draft.vD, draft.vR, draft.vI) : undefined
+    if (draft.hasVis && !visibleManual) return '可見光鏡頭的偵測距離要填（沒有可見光鏡頭就把勾勾取消）'
+    const sectors = []
+    for (const [n, sec] of draft.sectors.entries()) {
+      const from = parseFloat(sec.from)
+      const to = parseFloat(sec.to)
+      if (!Number.isFinite(from) || !Number.isFinite(to)) return `遮蔽方位第 ${n + 1} 組：「從」「到」的度數要填`
+      sectors.push({ fromDeg: from, toDeg: to, fromM: Math.max(0, parseFloat(sec.fromM) || 0) })
     }
     const lens = IR_LENSES.find((l) => l.id === draft.lensId)
     return {
@@ -208,10 +337,20 @@ function IrStationPanelOpen() {
       panCenterDeg: draft.panCenterDeg,
       panWidthDeg: draft.panWidthDeg,
       maxDepressionDeg: draft.maxDepressionDeg,
+      thermalMode: draft.thermalMode,
+      thermalManual,
+      visibleManual,
+      blindSectors: sectors.length ? sectors : undefined,
     }
   }
+
   const preview = useMemo(() => {
     const lens = IR_LENSES.find((l) => l.id === draft.lensId)
+    const u = UNIT_M[draft.rUnit]
+    const man = (d: string, r: string, i: string): ManualDri | undefined => {
+      const D = posNum(d)
+      return D ? { d: D * u, r: posNum(r) ? posNum(r)! * u : undefined, i: posNum(i) ? posNum(i)! * u : undefined } : undefined
+    }
     const s = {
       id: '',
       name: '',
@@ -226,14 +365,17 @@ function IrStationPanelOpen() {
       panCenterDeg: 0,
       panWidthDeg: 360,
       maxDepressionDeg: draft.maxDepressionDeg,
+      thermalMode: draft.thermalMode,
+      thermalManual: man(draft.tD, draft.tR, draft.tI),
+      visibleManual: draft.hasVis ? man(draft.vD, draft.vR, draft.vI) : undefined,
     } as IrStation
-    return stationDri(s, target, weather, contrast)
+    return stationRanges(s, target, weather, contrast)
   }, [draft, target, weather, contrast])
 
   const submit = () => {
     const s = draftStation()
-    if (!s) {
-      setFormMsg(draft.pos === 'gps' ? '還沒有 GPS 定位：改用「畫面中心」或手動座標' : '座標不對：緯度 −90～90、經度 −180～180')
+    if (typeof s === 'string') {
+      setFormMsg(s)
       return
     }
     setFormMsg('')
@@ -284,10 +426,43 @@ function IrStationPanelOpen() {
     reader.readAsText(file)
   }
 
+  const exportKml = async () => {
+    if (!coverage) return
+    const kml = coverageKml(
+      `紅外線涵蓋（${sensorLabel}、${target.label}）`,
+      coverage.runs.map((r, n) => {
+        const res = coverage.out.results[n]
+        const dri = sensorDri(res, settings.sensor)
+        return {
+          name: r.station.name,
+          lat: r.station.lat,
+          lng: r.station.lng,
+          outline: coverageOutline(res, dri, 720),
+          note: dri ? `${sensorLabel}：偵測 ${km(dri.d)}、辨認 ${km(dri.r)}、識別 ${km(dri.i)}` : `這站沒有${sensorLabel}鏡頭`,
+        }
+      }),
+      manual,
+    )
+    const r = await saveOrShareText(`argus-ir-${new Date().toISOString().slice(0, 10)}.kml`, kml, 'application/vnd.google-earth.kml+xml')
+    setStatus(saveResultMsg(r, '紅外線涵蓋 KML'))
+  }
+
+  const startDraw = () => {
+    setIrDraw({ kind: mk.kind, closed: mk.kind === 'blind' ? true : mk.closed, heightM: mk.kind === 'blind' ? 0 : mk.heightM, name: mk.name.trim(), pts: [] })
+    setShowIr(true)
+    setOpenTool(null)
+    setSheetSnap('peek')
+    setStatus(`✏️ 點地圖加點，畫${manualKind(mk.kind).label}；畫完按下面的「✓ 完成」`)
+  }
+
   const close = () => setOpenTool(null)
   const showOnMap = () => {
     setOpenTool(null)
     setSheetSnap('peek')
+  }
+  const changeDisplay = (p: Parameters<typeof setIrSettings>[0]) => {
+    setIrSettings(p)
+    void redrawIrCoverage()
   }
 
   // ── 結果整理 ──
@@ -316,6 +491,7 @@ function IrStationPanelOpen() {
       d: total ? counts[CLS.VIS_D] / total : 0,
       sea: seaShares(img.seaCounts),
       blind,
+      empty: total === 0,
     }
   }, [coverage])
 
@@ -331,6 +507,7 @@ function IrStationPanelOpen() {
         tone: 'info',
         text: `熱交越（目標跟背景一樣溫、熱像最難看）可能在今天 ${cw.map((w) => `${hhmm(w.start)}–${hhmm(w.end)}`).join('、')}：實際只有幾分鐘到幾十分鐘，陰天較長。這段時間請把「目標溫差」改成「溫差小」再算一次。`,
       })
+    if (active.some((s) => s.visibleManual)) out.push({ tone: 'info', text: '可見光鏡頭晚上、濃霧時要有照明才看得到；夜間請把「看哪個鏡頭」切到熱像。' })
     for (const s of active) {
       for (const g of sunGlare(now, s.lat, s.lng, s.panCenterDeg, s.panWidthDeg)) {
         if (!g.hitsSector) continue
@@ -360,7 +537,7 @@ function IrStationPanelOpen() {
     <button
       key={id}
       onClick={() => setTab(id)}
-      className={`min-h-[2.5rem] flex-1 whitespace-nowrap rounded-lg text-sm font-semibold active:scale-95 ${tab === id ? 'bg-orange-500/20 text-orange-300' : 'text-slate-400'}`}
+      className={`min-h-[2.5rem] flex-1 whitespace-nowrap rounded-lg px-0.5 text-sm font-semibold active:scale-95 ${tab === id ? 'bg-orange-500/20 text-orange-300' : 'text-slate-400'}`}
     >
       {label}
     </button>
@@ -376,9 +553,10 @@ function IrStationPanelOpen() {
           </button>
         </div>
         <div className="mx-4 mt-1 flex gap-1 rounded-lg bg-slate-900/60 p-1">
-          {tabBtn('stations', `📍 站台 ${stations.length}`)}
-          {tabBtn('cond', '⚙️ 條件')}
-          {tabBtn('result', '📊 結果')}
+          {tabBtn('stations', '📍站台')}
+          {tabBtn('cond', '⚙️條件')}
+          {tabBtn('manual', '✏️手動')}
+          {tabBtn('result', '📊結果')}
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-3">
@@ -387,13 +565,12 @@ function IrStationPanelOpen() {
               <details className="rounded-lg border border-slate-700 bg-slate-900/40 px-3 py-2 text-xs leading-relaxed text-slate-300">
                 <summary className="min-h-[2rem] cursor-pointer text-slate-200">這是什麼、怎麼算？</summary>
                 <p className="mt-1">
-                  算熱像儀從站台<b>看得到哪裡</b>，以及看不到的地方<b>是被什麼擋</b>：山／稜線、低窪起伏、建物、防風林、堤防、地球曲率、鏡頭腳下、轉不到的方位、浪。
+                  算熱像（和可見光）鏡頭從站台<b>看得到哪裡</b>，看不到的地方畫成<b>缺角</b>，點一下就知道<b>被什麼擋</b>：山／稜線、低窪起伏、建物、防風林、堤防、地球曲率、鏡頭腳下、轉不到的方位、你設的遮蔽、浪。
                 </p>
                 <p className="mt-1">
-                  地形用 AWS 地形圖磚（約 30 公尺網格）；建物、樹林、堤防用 OpenStreetMap（有標高度用標的，沒標用「條件」裡的預設）。距離依鏡頭規格（Johnson
-                  準則）再照天氣折減，都是<b>規劃用粗估</b>，實際以現場測試為準。
+                  距離可以照熱像鏡頭規格算（Johnson 準則，再依天氣折減），也可以<b>自己填</b>；可見光鏡頭直接填你知道的距離。地形用 AWS 地形圖磚（約 30 公尺網格），建物、樹林、堤防用 OpenStreetMap，OSM 沒畫的可以到「✏️手動」自己畫。都是<b>規劃用粗估</b>，實際以現場測試為準。
                 </p>
-                <p className="mt-1 text-slate-400">站台位置只存在這支手機（跟雷達一樣受機敏鎖保護），不會上傳。</p>
+                <p className="mt-1 text-slate-400">站台位置只存在這支手機，不會上傳。</p>
               </details>
 
               <div className="flex flex-col gap-2.5 rounded-xl border border-slate-700 bg-slate-900/40 p-3">
@@ -439,62 +616,97 @@ function IrStationPanelOpen() {
                     />
                   </div>
                 </Row>
-                <Row label="鏡頭">
-                  <select value={draft.lensId} onChange={(e) => set({ lensId: e.target.value })} className={inputCls}>
-                    {IR_LENSES.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.label}
-                      </option>
-                    ))}
-                    <option value="sheet">照型錄：填「人員偵測距離」</option>
-                    <option value="custom">自填焦距與像元大小</option>
+
+                {/* 熱像鏡頭 */}
+                <Row label="🌡️ 熱像鏡頭的距離">
+                  <select value={draft.thermalMode} onChange={(e) => set({ thermalMode: e.target.value as Draft['thermalMode'] })} className={inputCls}>
+                    <option value="spec">照鏡頭規格算（再依天氣打折）</option>
+                    <option value="manual">自己填距離</option>
                   </select>
                 </Row>
-                {draft.lensId === 'sheet' && (
-                  <Row label="型錄上的人員偵測距離（公尺）" note="型錄通常寫 Detection／偵測，人員 1.8×0.5 m。">
-                    <input type="number" inputMode="decimal" value={draft.sheetM} onChange={(e) => set({ sheetM: Number(e.target.value) || 0 })} className={inputCls} />
-                  </Row>
-                )}
-                {draft.lensId === 'custom' && (
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <Row label="焦距 mm">
-                      <input type="number" inputMode="decimal" value={draft.focalMm} onChange={(e) => set({ focalMm: Number(e.target.value) || 0 })} className={inputCls} />
-                    </Row>
-                    <Row label="像元 µm">
-                      <input type="number" inputMode="decimal" value={draft.pitchUm} onChange={(e) => set({ pitchUm: Number(e.target.value) || 0 })} className={inputCls} />
-                    </Row>
-                    <Row label="波段">
-                      <select value={draft.band} onChange={(e) => set({ band: e.target.value as IrBand })} className={inputCls}>
-                        <option value="lwir">長波</option>
-                        <option value="mwir">中波</option>
+                {draft.thermalMode === 'spec' ? (
+                  <>
+                    <Row label="鏡頭">
+                      <select value={draft.lensId} onChange={(e) => set({ lensId: e.target.value })} className={inputCls}>
+                        {IR_LENSES.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.label}
+                          </option>
+                        ))}
+                        <option value="sheet">照型錄：填「人員偵測距離」</option>
+                        <option value="custom">自填焦距與像元大小</option>
                       </select>
                     </Row>
-                  </div>
+                    {draft.lensId === 'sheet' && (
+                      <Row label="型錄上的人員偵測距離（公尺）" note="型錄通常寫 Detection／偵測，人員 1.8×0.5 m。">
+                        <input type="number" inputMode="decimal" value={draft.sheetM} onChange={(e) => set({ sheetM: Number(e.target.value) || 0 })} className={inputCls} />
+                      </Row>
+                    )}
+                    {draft.lensId === 'custom' && (
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <Row label="焦距 mm">
+                          <input type="number" inputMode="decimal" value={draft.focalMm} onChange={(e) => set({ focalMm: Number(e.target.value) || 0 })} className={inputCls} />
+                        </Row>
+                        <Row label="像元 µm">
+                          <input type="number" inputMode="decimal" value={draft.pitchUm} onChange={(e) => set({ pitchUm: Number(e.target.value) || 0 })} className={inputCls} />
+                        </Row>
+                        <Row label="波段">
+                          <select value={draft.band} onChange={(e) => set({ band: e.target.value as IrBand })} className={inputCls}>
+                            <option value="lwir">長波</option>
+                            <option value="mwir">中波</option>
+                          </select>
+                        </Row>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <DriFields
+                    title="🌡️ 熱像能看多遠"
+                    d={draft.tD}
+                    r={draft.tR}
+                    i={draft.tI}
+                    unit={draft.rUnit}
+                    onChange={(p) => set({ tD: p.d ?? draft.tD, tR: p.r ?? draft.tR, tI: p.i ?? draft.tI })}
+                    onUnit={(u) => set({ rUnit: u })}
+                    note="填多少就用多少，不再依天氣打折。只填偵測時，辨認、識別照常見比例（1/4、1/8）推。"
+                  />
                 )}
-                <div className="flex flex-col gap-2.5">
-                  <Row label="轉動範圍">
-                    <select value={draft.panWidthDeg} onChange={(e) => set({ panWidthDeg: Number(e.target.value) })} className={inputCls}>
-                      {PAN_WIDTHS.map((p) => (
-                        <option key={p.w} value={p.w}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                  </Row>
-                  <Row label="最多往下看幾度" note={draft.maxDepressionDeg < 90 ? `腳下約 ${km(nearBlindRadiusM(draft.mastM, target.heightM, draft.maxDepressionDeg))} 內看不到` : undefined}>
-                    <select value={draft.maxDepressionDeg} onChange={(e) => set({ maxDepressionDeg: Number(e.target.value) })} className={inputCls}>
-                      {DEPRESSIONS.map((d) => (
-                        <option key={d.d} value={d.d}>
-                          {d.label}
-                        </option>
-                      ))}
-                    </select>
-                  </Row>
-                </div>
+
+                {/* 可見光鏡頭 */}
+                <label className="flex min-h-[2.5rem] items-center gap-2 text-sm text-slate-200">
+                  <input type="checkbox" checked={draft.hasVis} onChange={(e) => set({ hasVis: e.target.checked })} className="h-5 w-5" />
+                  📷 這站也有可見光鏡頭（白天、有光線時）
+                </label>
+                {draft.hasVis && (
+                  <DriFields
+                    title="📷 可見光能看多遠"
+                    d={draft.vD}
+                    r={draft.vR}
+                    i={draft.vI}
+                    unit={draft.rUnit}
+                    onChange={(p) => set({ vD: p.d ?? draft.vD, vR: p.r ?? draft.vR, vI: p.i ?? draft.vI })}
+                    onUnit={(u) => set({ rUnit: u })}
+                    note="填你知道的距離（型錄或現場經驗）。兩個鏡頭裝在同一個雲台：看不看得到一樣，差在能看多遠。"
+                  />
+                )}
+
+                <Row label="轉動範圍">
+                  <select value={draft.panWidthDeg} onChange={(e) => set({ panWidthDeg: Number(e.target.value) })} className={inputCls}>
+                    {PAN_WIDTHS.map((p) => (
+                      <option key={p.w} value={p.w}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </Row>
                 {draft.panWidthDeg < 360 && (
-                  <Row label={`鏡頭朝向（中心方位）${draft.panCenterDeg}°`}>
+                  <Row label={`鏡頭朝向（中心方位）${draft.panCenterDeg}°`} note="轉不到的方位會畫成缺角。">
                     <div className="flex gap-1.5">
-                      <select value={COMPASS.some((c) => c.d === draft.panCenterDeg) ? draft.panCenterDeg : ''} onChange={(e) => e.target.value !== '' && set({ panCenterDeg: Number(e.target.value) })} className={inputCls}>
+                      <select
+                        value={COMPASS.some((c) => c.d === draft.panCenterDeg) ? draft.panCenterDeg : ''}
+                        onChange={(e) => e.target.value !== '' && set({ panCenterDeg: Number(e.target.value) })}
+                        className={inputCls}
+                      >
                         {!COMPASS.some((c) => c.d === draft.panCenterDeg) && <option value="">自訂</option>}
                         {COMPASS.map((c) => (
                           <option key={c.d} value={c.d}>
@@ -513,12 +725,87 @@ function IrStationPanelOpen() {
                     </div>
                   </Row>
                 )}
+                <Row
+                  label="最多往下看幾度"
+                  note={draft.maxDepressionDeg < 90 ? `腳下約 ${km(nearBlindRadiusM(draft.mastM, target.heightM, draft.maxDepressionDeg))} 內看不到` : undefined}
+                >
+                  <select value={draft.maxDepressionDeg} onChange={(e) => set({ maxDepressionDeg: Number(e.target.value) })} className={inputCls}>
+                    {DEPRESSIONS.map((d) => (
+                      <option key={d.d} value={d.d}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </Row>
+
+                {/* 手動遮蔽方位 */}
+                <div className="flex flex-col gap-1.5 rounded-lg border border-slate-700/70 p-2">
+                  <div className="text-xs font-semibold text-slate-200">🚫 手動遮蔽方位（選填）</div>
+                  <p className="text-[0.6875rem] leading-snug text-slate-400">
+                    鐵塔、自己的建物、旁邊的樹擋住某些方位時用。從幾度順時針到幾度、從幾公尺外開始看不到（0＝整個方位），會畫成缺角。
+                  </p>
+                  {draft.sectors.map((sec, n) => (
+                    <div key={n} className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-1.5">
+                      <Row label="從（度）">
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          value={sec.from}
+                          onChange={(e) => set({ sectors: draft.sectors.map((x, j) => (j === n ? { ...x, from: e.target.value } : x)) })}
+                          className={inputCls}
+                        />
+                      </Row>
+                      <Row label="到（度）">
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          value={sec.to}
+                          onChange={(e) => set({ sectors: draft.sectors.map((x, j) => (j === n ? { ...x, to: e.target.value } : x)) })}
+                          className={inputCls}
+                        />
+                      </Row>
+                      <Row label="幾公尺外">
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          value={sec.fromM}
+                          onChange={(e) => set({ sectors: draft.sectors.map((x, j) => (j === n ? { ...x, fromM: e.target.value } : x)) })}
+                          className={inputCls}
+                        />
+                      </Row>
+                      <button
+                        onClick={() => set({ sectors: draft.sectors.filter((_, j) => j !== n) })}
+                        aria-label={`刪除第 ${n + 1} 組遮蔽方位`}
+                        className={`${btnCls} border-slate-600 px-2 text-rose-300`}
+                      >
+                        🗑
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    onClick={() => set({ sectors: [...draft.sectors, { from: '', to: '', fromM: '0' }] })}
+                    disabled={draft.sectors.length >= MAX_BLIND_SECTORS}
+                    className={`${btnCls} border-slate-600 text-xs text-slate-200`}
+                  >
+                    ＋ 加一組遮蔽方位
+                  </button>
+                </div>
+
                 <div className="rounded-lg bg-slate-800/70 px-3 py-2 text-xs leading-relaxed text-slate-200">
-                  {target.label}：偵測 <b className="text-orange-300">{km(preview.eff.d)}</b>、辨認 {km(preview.eff.r)}、識別 {km(preview.eff.i)}
-                  <div className="text-slate-400">
-                    規格 {km(preview.geom.d)}／{km(preview.geom.r)}／{km(preview.geom.i)}；「{weather.label}」剩 {pct(preview.eff.d / preview.geom.d)}
-                    {preview.mainLoss !== '—' ? `（主要被${preview.mainLoss}吃掉）` : ''}
+                  <div>
+                    🌡️ 熱像（{target.label}）：偵測 <b className="text-orange-300">{km(preview.thermal.d)}</b>、辨認 {km(preview.thermal.r)}、識別 {km(preview.thermal.i)}
                   </div>
+                  {preview.spec && (
+                    <div className="text-slate-400">
+                      規格 {km(preview.spec.geom.d)}；「{weather.label}」剩 {pct(preview.thermal.d / preview.spec.geom.d)}
+                      {preview.spec.mainLoss !== '—' ? `（主要被${preview.spec.mainLoss}吃掉）` : ''}
+                    </div>
+                  )}
+                  {preview.visible && (
+                    <div className="mt-0.5">
+                      📷 可見光：偵測 <b className="text-sky-300">{km(preview.visible.d)}</b>、辨認 {km(preview.visible.r)}、識別 {km(preview.visible.i)}
+                    </div>
+                  )}
                 </div>
                 {formMsg && <div className="text-xs text-rose-300">⚠ {formMsg}</div>}
                 <div className="flex gap-1.5">
@@ -544,13 +831,15 @@ function IrStationPanelOpen() {
                 <div className="flex flex-col gap-1.5">
                   <div className="text-xs font-semibold text-slate-400">已建站台（{stations.length}）</div>
                   {stations.map((s) => {
-                    const d = stationDri(s, target, weather, contrast)
+                    const rg = stationRanges(s, target, weather, contrast)
                     return (
                       <div key={s.id} className={`flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/50 px-3 py-2 ${s.off ? 'opacity-50' : ''}`}>
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-semibold text-slate-200">🌡️ {s.name}</div>
                           <div className="text-[0.6875rem] text-slate-400">
-                            高 {s.mastM} m｜{s.panWidthDeg >= 360 ? '全周' : `朝 ${s.panCenterDeg}°、${s.panWidthDeg}°`}｜偵測 {km(d.eff.d)}
+                            高 {s.mastM} m｜{s.panWidthDeg >= 360 ? '全周' : `朝 ${s.panCenterDeg}°、${s.panWidthDeg}°`}｜熱像 {km(rg.thermal.d)}
+                            {rg.visible ? `、可見光 ${km(rg.visible.d)}` : ''}
+                            {s.blindSectors?.length ? `｜遮蔽 ${s.blindSectors.length} 組` : ''}
                           </div>
                         </div>
                         <button
@@ -622,7 +911,7 @@ function IrStationPanelOpen() {
 
           {tab === 'cond' && (
             <div className="flex flex-col gap-3 rounded-xl border border-slate-700 bg-slate-900/40 p-3">
-              <Row label="要找什麼目標">
+              <Row label="要找什麼目標" note="自己填的距離不會跟著目標改。">
                 <select value={settings.targetId} onChange={(e) => setIrSettings({ targetId: e.target.value })} className={inputCls}>
                   {IR_TARGETS.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -631,7 +920,7 @@ function IrStationPanelOpen() {
                   ))}
                 </select>
               </Row>
-              <Row label="天氣" note={fetchMsg || '熱像（長波）最怕潮濕：海邊濕熱時偵測距離常剩規格的一半到七成。'}>
+              <Row label="天氣（照規格算的熱像距離才會打折）" note={fetchMsg || '熱像（長波）最怕潮濕：海邊濕熱時偵測距離常剩規格的一半到七成。'}>
                 <div className="flex gap-1.5">
                   <select value={settings.weatherId} onChange={(e) => setIrSettings({ weatherId: e.target.value })} className={inputCls}>
                     {settings.live && <option value="live">{settings.live.label}</option>}
@@ -706,7 +995,7 @@ function IrStationPanelOpen() {
                       <input type="number" inputMode="decimal" value={settings.treeDefaultM} onChange={(e) => setIrSettings({ treeDefaultM: Number(e.target.value) || 0 })} className={inputCls} />
                     </Row>
                   </div>
-                  <p className="text-[0.6875rem] leading-snug text-slate-400">預設 9 m 約三層透天；海岸木麻黃防風林多半 10–15 m。OSM 沒畫的建物、樹林不會算到。</p>
+                  <p className="text-[0.6875rem] leading-snug text-slate-400">預設 9 m 約三層透天；海岸木麻黃防風林多半 10–15 m。OSM 沒畫的到「✏️手動」自己畫。</p>
                 </div>
               </details>
               {stations.length > 0 && (
@@ -715,14 +1004,92 @@ function IrStationPanelOpen() {
                   {stations
                     .filter((s) => !s.off)
                     .map((s) => {
-                      const d = stationDri(s, target, weather, contrast)
+                      const rg = stationRanges(s, target, weather, contrast)
                       return (
                         <div key={s.id} className="rounded-lg bg-slate-800/60 px-3 py-1.5 text-xs text-slate-200">
-                          {s.name}：偵測 <b className="text-orange-300">{km(d.eff.d)}</b>、辨認 {km(d.eff.r)}、識別 {km(d.eff.i)}
-                          <span className="text-slate-400">（規格的 {pct(d.eff.d / d.geom.d)}）</span>
+                          {s.name}：🌡️ 偵測 <b className="text-orange-300">{km(rg.thermal.d)}</b>、辨認 {km(rg.thermal.r)}、識別 {km(rg.thermal.i)}
+                          {rg.spec ? <span className="text-slate-400">（規格的 {pct(rg.thermal.d / rg.spec.geom.d)}）</span> : <span className="text-slate-400">（自己填的）</span>}
+                          {rg.visible && (
+                            <div>
+                              📷 偵測 <b className="text-sky-300">{km(rg.visible.d)}</b>、辨認 {km(rg.visible.r)}、識別 {km(rg.visible.i)}
+                            </div>
+                          )}
                         </div>
                       )
                     })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'manual' && (
+            <div className="flex flex-col gap-3">
+              <details className="rounded-lg border border-slate-700 bg-slate-900/40 px-3 py-2 text-xs leading-relaxed text-slate-300">
+                <summary className="min-h-[2rem] cursor-pointer text-slate-200">什麼時候要自己畫？</summary>
+                <p className="mt-1">OSM 沒畫到的東西（新蓋的倉庫、貨櫃堆、新種的防風林），或現場知道「那一塊就是看不到」。</p>
+                <p className="mt-1">建物、樹林、牆有高度，會照實際算出後面的影子；「直接當盲區」不用高度，畫起來那一塊所有站都算看不到，但不擋後面。</p>
+                <p className="mt-1">每一站自己的遮蔽方位（鐵塔、旁邊的樹）在「📍站台」編輯站台時設。</p>
+              </details>
+              <div className="flex flex-col gap-2.5 rounded-xl border border-slate-700 bg-slate-900/40 p-3">
+                <div className="text-sm font-semibold text-slate-200">＋ 在地圖上畫</div>
+                <Row label="畫什麼">
+                  <select
+                    value={mk.kind}
+                    onChange={(e) => {
+                      const kind = e.target.value as ManualKind
+                      setMk({ ...mk, kind, heightM: manualKind(kind).defaultM || mk.heightM, closed: kind === 'blind' ? true : mk.closed })
+                    }}
+                    className={inputCls}
+                  >
+                    {MANUAL_KINDS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.icon} {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </Row>
+                {mk.kind !== 'blind' && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Row label="形狀">
+                      <select value={mk.closed ? 'area' : 'line'} onChange={(e) => setMk({ ...mk, closed: e.target.value === 'area' })} className={inputCls}>
+                        <option value="area">一塊（面）</option>
+                        <option value="line">一條（線）</option>
+                      </select>
+                    </Row>
+                    <Row label="高度（m）">
+                      <input type="number" inputMode="decimal" value={mk.heightM} onChange={(e) => setMk({ ...mk, heightM: Number(e.target.value) || 0 })} className={inputCls} />
+                    </Row>
+                  </div>
+                )}
+                <Row label="名稱（選填）">
+                  <input value={mk.name} onChange={(e) => setMk({ ...mk, name: e.target.value })} placeholder={`例：${mk.kind === 'blind' ? '港內死角' : mk.kind === 'tree' ? '新防風林' : mk.kind === 'wall' ? '漁港圍牆' : '新倉庫'}`} className={inputCls} />
+                </Row>
+                <button onClick={startDraw} className={`${btnCls} border-orange-400 bg-orange-400/15 text-orange-300`}>
+                  ✏️ 開始在地圖上畫
+                </button>
+                <p className="text-[0.6875rem] leading-snug text-slate-400">面板會收起來；在地圖上一點一點點出形狀，下面的工具列可以「復原一點」「完成」「取消」。畫完記得按「重新計算」。</p>
+              </div>
+              {manual.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <div className="text-xs font-semibold text-slate-400">畫好的（{manual.length}）</div>
+                  {manual.map((m) => {
+                    const info = manualKind(m.kind)
+                    return (
+                      <div key={m.id} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/50 px-3 py-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-semibold text-slate-200">
+                            {info.icon} {m.name}
+                          </div>
+                          <div className="text-[0.6875rem] text-slate-400">
+                            {info.label}｜{m.closed ? '面' : '線'}・{m.pts.length} 點{m.kind === 'blind' ? '' : `｜高 ${m.heightM} m`}
+                          </div>
+                        </div>
+                        <button onClick={() => removeIrManual(m.id)} className={`${btnCls} border-slate-600 px-2 text-xs text-rose-300`} aria-label={`刪除 ${m.name}`}>
+                          🗑
+                        </button>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -734,31 +1101,62 @@ function IrStationPanelOpen() {
                 <div className="rounded-xl border border-slate-700 bg-slate-900/40 p-3 text-sm leading-relaxed text-slate-300">
                   {stations.length
                     ? '還沒算過。按下面「計算涵蓋與盲區」：先用地形算，一兩秒就畫好；建物、樹林第一次要向 OpenStreetMap 抓（常等 40 秒到 1 分鐘），抓到會自動更新。'
-                    : '先到「📍 站台」新增至少一座站台。'}
+                    : '先到「📍站台」新增至少一座站台。'}
                 </div>
               )}
               {coverage && result && (
                 <>
-                  {stale && <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">⚠ 站台或條件改過了，地圖上是舊的結果：按下面「重新計算」。</div>}
+                  {stale && <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">⚠ 站台、條件或手畫的東西改過了，地圖上是舊的結果：按下面「重新計算」。</div>}
+                  <div className="flex flex-col gap-2 rounded-xl border border-slate-700 bg-slate-900/40 p-3">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <Row label="看哪個鏡頭">
+                        <select value={settings.sensor} onChange={(e) => changeDisplay({ sensor: e.target.value as typeof settings.sensor })} className={inputCls}>
+                          <option value="thermal">🌡️ 熱像</option>
+                          <option value="visible" disabled={!anyVis}>
+                            📷 可見光{anyVis ? '' : '（沒設）'}
+                          </option>
+                          <option value="both" disabled={!anyVis}>
+                            兩個合併
+                          </option>
+                        </select>
+                      </Row>
+                      <Row label="畫法">
+                        <select value={settings.drawMode} onChange={(e) => changeDisplay({ drawMode: e.target.value as typeof settings.drawMode })} className={inputCls}>
+                          <option value="notch">缺角</option>
+                          <option value="cause">盲區上色</option>
+                        </select>
+                      </Row>
+                    </div>
+                    <p className="text-[0.6875rem] leading-snug text-slate-400">
+                      {settings.drawMode === 'notch' ? '缺角：只畫看得到的範圍，盲區、轉不到的方位留空，外框是每個方位最遠看得到的地方。' : '盲區上色：看不到的地方照原因上色（顏色見下面圖例）。'}
+                      {settings.sensor === 'both' ? '兩個合併：每個距離取看得遠的那個鏡頭。' : ''}
+                    </p>
+                  </div>
                   <div className="rounded-xl border border-slate-700 bg-slate-900/40 p-3 text-sm leading-relaxed text-slate-200">
-                    <div>
-                      偵測範圍內約 <b>{result.areaKm2.toFixed(result.areaKm2 < 10 ? 1 : 0)} 平方公里</b>：看得到 <b className="text-emerald-300">{pct(result.vis)}</b>、看不到{' '}
-                      <b className="text-rose-300">{pct(result.blindAll)}</b>
-                      {result.wave > 0 && (
-                        <>
-                          、浪遮（間歇）<b className="text-cyan-300">{pct(result.wave)}</b>
-                        </>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      看得到的部分：可識別 {pct(result.i)}、可辨認 {pct(result.r)}、可偵測 {pct(result.d)}
-                      {result.sea !== null && (
-                        <>
-                          ；海面看得到 {pct(result.sea.vis)}
-                          {result.sea.wave > 0 ? `、浪遮 ${pct(result.sea.wave)}` : ''}
-                        </>
-                      )}
-                    </div>
+                    {result.empty ? (
+                      <div className="text-slate-300">「{sensorLabel}」這次沒有範圍可以畫：開著的站都沒有設這個鏡頭。</div>
+                    ) : (
+                      <>
+                        <div>
+                          {sensorLabel}偵測範圍內約 <b>{result.areaKm2.toFixed(result.areaKm2 < 10 ? 1 : 0)} 平方公里</b>：看得到 <b className="text-emerald-300">{pct(result.vis)}</b>、看不到{' '}
+                          <b className="text-rose-300">{pct(result.blindAll)}</b>
+                          {result.wave > 0 && (
+                            <>
+                              、浪遮（間歇）<b className="text-cyan-300">{pct(result.wave)}</b>
+                            </>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          看得到的部分：可識別 {pct(result.i)}、可辨認 {pct(result.r)}、可偵測 {pct(result.d)}
+                          {result.sea !== null && (
+                            <>
+                              ；海面看得到 {pct(result.sea.vis)}
+                              {result.sea.wave > 0 ? `、浪遮 ${pct(result.sea.wave)}` : ''}
+                            </>
+                          )}
+                        </div>
+                      </>
+                    )}
                     {result.blind.length > 0 && (
                       <div className="mt-2 flex flex-col gap-1">
                         <div className="text-xs font-semibold text-slate-400">盲區（由大到小）</div>
@@ -783,7 +1181,8 @@ function IrStationPanelOpen() {
                     <div className="mt-2 text-xs text-slate-400">
                       {coverage.obstacles
                         ? `用到 OSM：建物 ${coverage.obstacles.buildings} 棟（有標高度或樓層 ${pct(coverage.obstacles.buildingKnown)}）、樹林 ${coverage.obstacles.trees} 處、堤防圍牆 ${coverage.obstacles.walls} 段。`
-                        : '這次沒有用到建物、樹林（沒勾或抓不到）。'}
+                        : '這次沒有用到 OSM 建物、樹林（沒勾或抓不到）。'}
+                      {manual.length > 0 ? ` 手畫的 ${manual.length} 個也算進去了。` : ''}
                     </div>
                     {coverage.obstacleErrors.map((m) => (
                       <div key={m} className="mt-1 text-xs text-rose-300">
@@ -804,10 +1203,15 @@ function IrStationPanelOpen() {
                         </select>
                       </Row>
                     </div>
-                    <button onClick={showOnMap} className={`${btnCls} mt-2 w-full border-slate-600 text-slate-200`}>
-                      🗺️ 看地圖
-                    </button>
-                    <p className="mt-1 text-center text-[0.6875rem] text-slate-400">收起面板後，點地圖任一點看那裡被什麼擋</p>
+                    <div className="mt-2 flex gap-1.5">
+                      <button onClick={showOnMap} className={`${btnCls} flex-1 border-slate-600 text-slate-200`}>
+                        🗺️ 看地圖
+                      </button>
+                      <button onClick={exportKml} className={`${btnCls} flex-1 border-slate-600 text-slate-200`}>
+                        ⬇ 匯出 KML
+                      </button>
+                    </div>
+                    <p className="mt-1 text-center text-[0.6875rem] text-slate-400">收起面板後，點地圖任一點看那裡被什麼擋；KML 用 Google Earth 開得了。</p>
                   </div>
                 </>
               )}
@@ -825,7 +1229,7 @@ function IrStationPanelOpen() {
               <details className="rounded-lg border border-slate-700 px-3 py-2 text-xs leading-relaxed text-slate-300">
                 <summary className="min-h-[2rem] cursor-pointer text-slate-200">圖例與限制</summary>
                 <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1">
-                  {CLASS_INFO.slice(1).map((c) => (
+                  {CLASS_INFO.slice(1, CLS.VIS).map((c) => (
                     <div key={c.label} className="flex items-center gap-1.5">
                       <span className="inline-block h-3 w-3 shrink-0 rounded-sm" style={{ background: c.color }} />
                       {c.label}
@@ -835,7 +1239,7 @@ function IrStationPanelOpen() {
                 <ul className="mt-2 list-disc pl-4 text-slate-400">
                   <li>地形 30 公尺一格：小土堤、田埂、排水溝抓不到。</li>
                   <li>高架道路（例如台 61 線）橋面會擋一段、橋下看得到，這種懸空的障礙還沒算。</li>
-                  <li>OSM 沒畫的建物、樹林不會算到；新蓋的、剛砍的也不會更新。</li>
+                  <li>OSM 沒畫的建物、樹林不會算到；新蓋的、剛砍的也不會更新（可以到「✏️手動」自己畫）。</li>
                   <li>天候折減是粗估模型，不是廠商實測；溫差、熱交越會讓實際距離差很多。</li>
                 </ul>
                 <p className="mt-2 text-slate-500">資料：地形 AWS Terrain Tiles（Mapzen；SRTM 等）、建物樹林 © OpenStreetMap 貢獻者、天氣 Open-Meteo。</p>

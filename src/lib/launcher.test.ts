@@ -48,10 +48,10 @@ test('收起時那一排：都找得到、不超過五格', () => {
   for (const id of PEEK_IDS) assert.ok(findItem(id), `${id} 不在功能清單裡`)
 })
 
-test('機敏鎖上鎖：雷達涵蓋、紅外線站台整格不見，其他照常', () => {
+test('機敏鎖上鎖：雷達涵蓋整格不見，其他照常（紅外線站台不鎖：鎖了使用者會找不到）', () => {
   const locked = visibleGroups({ radarLocked: true }).flatMap((g) => g.items)
   assert.ok(!locked.some((i) => i.id === 'radar'))
-  assert.ok(!locked.some((i) => i.id === 'irstation'), '紅外線站台位置也是機敏資料')
+  assert.ok(locked.some((i) => i.id === 'irstation'), '紅外線站台照常出現')
   assert.ok(locked.some((i) => i.id === 'lookout'), '瞭望哨不歸機敏鎖管')
   assert.ok(locked.some((i) => i.id === 'sar'), '雷達盲搜（模式）不歸機敏鎖管')
   const open = visibleGroups({ radarLocked: false }).flatMap((g) => g.items)
@@ -84,13 +84,15 @@ test('找功能：打想做的事就找得到（格子名、同義詞、說明�
   assert.deepEqual(searchItems('火星人'), [])
 })
 
-test('找功能：機敏鎖鎖著時，打「雷達」「熱像」「紅外線」都找不到那兩格', () => {
+test('找功能：機敏鎖鎖著時，打「雷達」找不到雷達涵蓋；紅外線站台照樣找得到', () => {
   const locked = visibleGroups({ radarLocked: true })
-  for (const q of ['雷達', '雷達涵蓋', '熱像', '紅外線', '死角']) {
+  for (const q of ['雷達', '雷達涵蓋', '死角']) {
     const ids = searchItems(q, locked).map((i) => i.id)
-    assert.ok(!ids.includes('radar') && !ids.includes('irstation'), `「${q}」找到了 ${ids}`)
+    assert.ok(!ids.includes('radar'), `「${q}」找到了 ${ids}`)
   }
   assert.ok(searchItems('雷達', locked).some((i) => i.id === 'sar'), '雷達盲搜（衛星）照樣找得到')
+  assert.equal(searchItems('紅外線站台', locked)[0]?.id, 'irstation')
+  assert.equal(searchItems('熱像', locked)[0]?.id, 'irstation')
 })
 
 test('同義詞：每個 id 都還在清單裡（改名、刪功能後不留死碼）', () => {
@@ -108,9 +110,9 @@ test('常用那一排：使用者挑的照挑的順序；沒挑、挑的都不�
   assert.equal(resolvePeek(['ais', 'sar', 'orbit', 'drone', 'radio', 'radar', 'measure']).length, MAX_PEEK)
 })
 
-test('常用那一排：機敏鎖鎖著時挑過的雷達、紅外線直接跳過，不留空格', () => {
+test('常用那一排：機敏鎖鎖著時挑過的雷達涵蓋直接跳過，不留空格', () => {
   const locked = visibleGroups({ radarLocked: true })
-  assert.deepEqual(resolvePeek(['radar', 'irstation', 'ais'], locked).map((x) => x.id), ['ais'])
+  assert.deepEqual(resolvePeek(['radar', 'irstation', 'ais'], locked).map((x) => x.id), ['irstation', 'ais'])
   assert.deepEqual(resolvePeek(['radar'], locked).map((x) => x.id), [...PEEK_IDS], '只挑了雷達 → 鎖著時用預設')
 })
 

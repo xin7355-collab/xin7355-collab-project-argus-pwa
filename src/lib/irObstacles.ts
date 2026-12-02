@@ -209,6 +209,8 @@ export interface ObstacleGrid {
   /** 每格最高遮蔽物高度（公寸，0＝沒有）。 */
   heightDm: Uint16Array
   kind: Uint8Array
+  /** 手畫盲區遮罩（1＝這格直接算看不到）；不是遮蔽物，不擋後面的視線。 */
+  blind?: Uint8Array
 }
 
 /** 這個緯度一度是幾公尺（WGS84 近似，精度遠高於這裡的需要）。 */
@@ -220,11 +222,13 @@ export function metersPerDeg(lat: number): { mLat: number; mLng: number } {
   }
 }
 
-export function makeObstacleGrid(lat0: number, lng0: number, radiusM: number, maxCells = 2048): ObstacleGrid {
+export function makeObstacleGrid(lat0: number, lng0: number, radiusM: number, maxCells = 2048, withBlind = false): ObstacleGrid {
   const cellM = Math.max(2, (2 * radiusM) / maxCells)
   const n = Math.min(maxCells, Math.ceil((2 * radiusM) / cellM))
   const { mLat, mLng } = metersPerDeg(lat0)
-  return { lat0, lng0, cellM, n, radiusM, mLat, mLng, heightDm: new Uint16Array(n * n), kind: new Uint8Array(n * n) }
+  const g: ObstacleGrid = { lat0, lng0, cellM, n, radiusM, mLat, mLng, heightDm: new Uint16Array(n * n), kind: new Uint8Array(n * n) }
+  if (withBlind) g.blind = new Uint8Array(n * n)
+  return g
 }
 
 /** 站台座標系（公尺，x 向東、y 向北）→ 格子索引；超出回 -1。 */
@@ -250,7 +254,7 @@ function toCell(g: ObstacleGrid, p: LatLng): [number, number] {
   return [((p[1] - g.lng0) * g.mLng) / g.cellM + g.n / 2, ((p[0] - g.lat0) * g.mLat) / g.cellM + g.n / 2]
 }
 
-function fillRing(g: ObstacleGrid, ring: [number, number][], kind: ObstKind, hDm: number): number {
+function fillRing(g: ObstacleGrid, ring: [number, number][], kind: ObstKind, hDm: number, set = (i: number, j: number) => setCell(g, i, j, kind, hDm)): number {
   let minX = Infinity
   let maxX = -Infinity
   let minY = Infinity
@@ -278,14 +282,14 @@ function fillRing(g: ObstacleGrid, ring: [number, number][], kind: ObstKind, hDm
     for (let k = 0; k + 1 < xs.length; k += 2) {
       const i0 = Math.max(0, Math.ceil(xs[k] - 0.5))
       const i1 = Math.min(g.n - 1, Math.floor(xs[k + 1] - 0.5))
-      for (let i = i0; i <= i1; i++) if (setCell(g, i, j, kind, hDm)) count++
+      for (let i = i0; i <= i1; i++) if (set(i, j)) count++
     }
   }
   // 比一格還小的建物（小屋、塔）一個格子中心都沒蓋到：至少畫它所在的那格
   if (count === 0) {
     const cx = (minX + maxX) / 2
     const cy = (minY + maxY) / 2
-    if (setCell(g, Math.floor(cx), Math.floor(cy), kind, hDm)) count++
+    if (set(Math.floor(cx), Math.floor(cy))) count++
   }
   return count
 }
@@ -323,5 +327,19 @@ export function rasterizeObstacles(g: ObstacleGrid, list: Obstacle[]): number {
     if (o.rings) for (const ring of o.rings) count += fillRing(g, ring.map((p) => toCell(g, p)), o.kind, hDm)
     if (o.line) count += stampLine(g, o.line.map((p) => toCell(g, p)), (o.widthM ?? 1) / g.cellM, o.kind, hDm)
   }
+  return count
+}
+
+/** 手畫盲區畫進遮罩（網格要用 withBlind 建）；回傳畫到幾格。 */
+export function rasterizeBlind(g: ObstacleGrid, rings: [number, number][][]): number {
+  const mask = g.blind
+  if (!mask) return 0
+  let count = 0
+  const set = (i: number, j: number) => {
+    if (i < 0 || j < 0 || i >= g.n || j >= g.n) return false
+    mask[j * g.n + i] = 1
+    return true
+  }
+  for (const ring of rings) count += fillRing(g, ring.map((p) => toCell(g, p)), OBST_BUILDING, 0, set)
   return count
 }

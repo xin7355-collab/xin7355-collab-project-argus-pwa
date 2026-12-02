@@ -84,7 +84,7 @@ export function LayerManager() {
     (showRadar && !radarLocked ? 1 : 0) +
     (showRepeater ? 1 : 0) +
     (showLookout ? 1 : 0) +
-    (showIr && !radarLocked ? 1 : 0)
+    (showIr ? 1 : 0)
 
   return (
     <>
@@ -291,14 +291,12 @@ export function LayerManager() {
                     checked={showLookout}
                     onToggle={() => setShowLookout(!showLookout)}
                   />
-                  {!radarLocked && (
-                    <LayerCheck
-                      label={`🌡️ 紅外線站台（${irStations.length}）`}
-                      sub="熱像站台的偵測／辨認範圍＋盲區分原因；點地圖任一點看被什麼擋。用功能清單的 🌡️ 新增管理"
-                      checked={showIr}
-                      onToggle={() => setShowIr(!showIr)}
-                    />
-                  )}
+                  <LayerCheck
+                    label={`🌡️ 紅外線站台（${irStations.length}）`}
+                    sub="熱像＋可見光的涵蓋範圍，盲區畫成缺角；點地圖任一點看被什麼擋。用功能清單的 🌡️ 新增管理"
+                    checked={showIr}
+                    onToggle={() => setShowIr(!showIr)}
+                  />
                 </div>
               </div>
             </div>

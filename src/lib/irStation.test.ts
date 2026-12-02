@@ -18,6 +18,9 @@ import {
   parseIrJson,
   irTarget,
   irContrast,
+  manualDri,
+  stationRanges,
+  inBlindSector,
   IR_WEATHER,
   IR_DEFAULT_SETTINGS,
   type IrStation,
@@ -169,4 +172,55 @@ test('備份：匯出再匯入一樣；格式不對回 null；沒座標的丟掉
   assert.ok(!('id' in back[0]))
   assert.equal(parseIrJson('不是 JSON'), null)
   assert.equal(parseIrJson(JSON.stringify({ stations: [{ name: '沒座標' }] }))!.length, 0)
+})
+
+test('自己填距離：只填偵測時照 1/4、1/8 推；填的辨認、識別不會超過偵測', () => {
+  assert.deepEqual(manualDri({ d: 2000 }), { d: 2000, r: 500, i: 250 })
+  assert.deepEqual(manualDri({ d: 2000, r: 900, i: 300 }), { d: 2000, r: 900, i: 300 })
+  assert.deepEqual(manualDri({ d: 1000, r: 5000, i: 9000 }), { d: 1000, r: 1000, i: 1000 })
+})
+
+test('兩個鏡頭的距離：熱像自己填的不再依天氣打折；沒有可見光回 null', () => {
+  const person = irTarget('person')
+  const c = irContrast('normal')
+  const spec = stationRanges(station(), person, w('fog'), c)
+  assert.ok(spec.thermal.d < spec.spec!.geom.d, '照規格算的會依天氣折減')
+  assert.equal(spec.visible, null)
+  const man = stationRanges(station({ thermalMode: 'manual', thermalManual: { d: 3000 }, visibleManual: { d: 5000, r: 2000 } }), person, w('densefog'), c)
+  assert.deepEqual(man.thermal, { d: 3000, r: 750, i: 375 }, '濃霧也照填的用')
+  assert.deepEqual(man.visible, { d: 5000, r: 2000, i: 625 })
+  assert.equal(man.spec, null)
+  const noFill = stationRanges(station({ thermalMode: 'manual' }), person, w('dry'), c)
+  assert.ok(noFill.spec, '選了自己填卻沒填 → 退回照規格算')
+})
+
+test('遮蔽方位：可以跨過正北；起訖一樣當沒設', () => {
+  assert.ok(inBlindSector(355, { fromDeg: 350, toDeg: 10, fromM: 0 }))
+  assert.ok(inBlindSector(5, { fromDeg: 350, toDeg: 10, fromM: 0 }))
+  assert.ok(!inBlindSector(20, { fromDeg: 350, toDeg: 10, fromM: 0 }))
+  assert.ok(inBlindSector(90, { fromDeg: 80, toDeg: 100, fromM: 0 }))
+  assert.ok(!inBlindSector(90, { fromDeg: 90, toDeg: 90, fromM: 0 }))
+})
+
+test('站台的新欄位補預設：亂填的距離、方位丟掉', () => {
+  const s = normalizeIrStation({
+    lat: 24,
+    lng: 120,
+    thermalMode: 'manual',
+    thermalManual: { d: -5 },
+    visibleManual: { d: 4000, r: Number.NaN },
+    blindSectors: [{ fromDeg: 370, toDeg: -10, fromM: -3 }, { fromDeg: 'x' } as never],
+  })
+  assert.equal(s.thermalMode, 'manual')
+  assert.equal(s.thermalManual, undefined)
+  assert.deepEqual(s.visibleManual, { d: 4000, r: undefined, i: undefined })
+  assert.deepEqual(s.blindSectors, [{ fromDeg: 10, toDeg: 350, fromM: 0 }])
+  assert.equal(normalizeIrStation({ lat: 24, lng: 120 }).thermalMode, 'spec')
+})
+
+test('顯示設定（鏡頭、畫法）補預設', () => {
+  const s = normalizeIrSettings({ sensor: '亂填' as never, drawMode: 'x' as never })
+  assert.equal(s.sensor, 'thermal')
+  assert.equal(s.drawMode, 'notch')
+  assert.equal(normalizeIrSettings({ sensor: 'both', drawMode: 'cause' }).sensor, 'both')
 })

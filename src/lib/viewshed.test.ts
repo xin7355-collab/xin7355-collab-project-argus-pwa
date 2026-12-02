@@ -2,7 +2,7 @@
 // 地形圖磚照真的格式做（第 12 層、256×256、Web Mercator），走的是跟 App 一樣的取樣路徑。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLS, DemMosaic, computeViewshed, lookupAt, renderViewshed, runIrJob, sampleDistances, type DemTileLike, type ViewshedParams } from './viewshed.ts'
+import { CLS, DemMosaic, computeViewshed, lookupAt, renderViewshed, runIrJob, sampleDistances, sensorDri, coverageOutline, displayClass, SEA_BIT, type DemTileLike, type ViewshedParams } from './viewshed.ts'
 import { makeObstacleGrid, rasterizeObstacles, metersPerDeg, OBST_BUILDING, OBST_TREE, OBST_WALL, type Obstacle } from './irObstacles.ts'
 import { tilesForBbox } from './dem.ts'
 
@@ -67,7 +67,7 @@ test('平地：範圍內全部看得到，依距離分識別／辨認／偵測�
   assert.equal(at(r, 1000, 0)!.cls, CLS.VIS_R)
   assert.equal(at(r, -2500, 0)!.cls, CLS.VIS_D)
   assert.equal(lookupAt([r], ...LL(0, 3100)).best, null, '偵測距離外不畫')
-  const vis = r.areaM2[CLS.VIS_I] + r.areaM2[CLS.VIS_R] + r.areaM2[CLS.VIS_D]
+  const vis = r.areaM2[CLS.VIS] // 計算時看得到的都在 VIS；分三級是畫圖、查詢時照鏡頭距離分
   const total = r.areaM2.reduce((a, b) => a + b, 0)
   assert.ok(Math.abs(total / (Math.PI * 3000 ** 2) - 1) < 0.01, `總面積 ${total}`)
   assert.equal(vis, total, '平地不該有盲區')
@@ -240,4 +240,109 @@ test('一次跑完（Worker 用的同一支）：回報進度，結果與圖都�
   assert.ok(steps.some((s) => s.includes('建物')))
   assert.ok(steps.some((s) => s.includes('100%')))
   assert.ok(out.results[0].areaM2[CLS.B_BUILDING] > 0)
+})
+
+// ── 兩個鏡頭、缺角、手動盲區 ────────────────────────────────────
+
+test('熱像 2 公里、可見光 3 公里：同一次計算，換鏡頭看到的範圍不同', () => {
+  const dem = new DemMosaic(tiles(3200, () => 5))
+  const r = computeViewshed(base({ dri: { d: 2000, r: 500, i: 250 }, visDri: { d: 3000, r: 1500, i: 800 } }), dem, null, { rays: 720 })
+  assert.equal(r.maxM, 3000, '算到兩個鏡頭裡較遠的')
+  const p = LL(0, 2500)
+  assert.equal(lookupAt([r], ...p, { sensor: 'thermal', mode: 'cause' }).best, null, '熱像看不到 2.5 公里')
+  assert.equal(lookupAt([r], ...p, { sensor: 'visible', mode: 'cause' }).best!.cls, CLS.VIS_D)
+  assert.equal(lookupAt([r], ...LL(0, 1000), { sensor: 'thermal', mode: 'cause' }).best!.cls, CLS.VIS_D)
+  assert.equal(lookupAt([r], ...LL(0, 1000), { sensor: 'visible', mode: 'cause' }).best!.cls, CLS.VIS_R)
+  assert.deepEqual(sensorDri(r, 'both'), { d: 3000, r: 1500, i: 800 }, '合併：每個等級取看得遠的')
+  const noVis = computeViewshed(base(), dem, null, { rays: 360 })
+  assert.equal(sensorDri(noVis, 'visible'), null, '沒有可見光鏡頭的站，選可見光時不算')
+  assert.equal(lookupAt([noVis], ...LL(0, 500), { sensor: 'visible', mode: 'cause' }).best, null)
+})
+
+test('手動遮蔽方位：80°～100° 整個看不到；另一組從 1.5 公里起才看不到', () => {
+  const dem = new DemMosaic(tiles(3000, () => 5))
+  const r = computeViewshed(
+    base({
+      blindSectors: [
+        { fromDeg: 80, toDeg: 100, fromM: 0 },
+        { fromDeg: 350, toDeg: 10, fromM: 1500 },
+      ],
+    }),
+    dem,
+    null,
+    { rays: 720 },
+  )
+  assert.equal(at(r, 1000, 0)!.cls, CLS.B_MANUAL, '正東')
+  assert.equal(at(r, 1000, 300)!.cls, CLS.VIS_R, '73° 不在遮蔽方位裡')
+  assert.equal(at(r, 0, 1000)!.cls, CLS.VIS_R, '正北 1 公里還看得到')
+  assert.equal(at(r, 0, 2000)!.cls, CLS.B_MANUAL, '正北 2 公里被遮（跨過正北的那一組）')
+})
+
+test('手畫盲區：那一塊算看不到，但不擋後面的視線（不是實體）', () => {
+  const t = tiles(2500, () => 3)
+  const out = runIrJob({
+    stations: [{ params: base({ dri: { d: 2000, r: 1000, i: 500 } }), z: 12, obstacleM: 0 }],
+    tiles: t,
+    obstacles: [],
+    manualBlind: [ring(500, 500, 200, 200)],
+  })
+  const [r] = out.results
+  assert.equal(at(r, 600, 600)!.cls, CLS.B_MANUAL)
+  assert.equal(at(r, 800, 800)!.cls, CLS.VIS_D, '盲區後面照樣看得到（1.13 公里，可偵測）')
+  assert.equal(at(r, -600, -600)!.cls, CLS.VIS_R)
+})
+
+test('手畫障礙物：沒有 OSM 也算影子；OSM 網格外的遠處障礙物也算', () => {
+  const t = tiles(3200, () => 3)
+  const wall: Obstacle = { kind: OBST_WALL, heightM: 20, line: [LL(-300, 1000), LL(300, 1000)], widthM: 1, src: 'tag' }
+  const near = runIrJob({ stations: [{ params: base(), z: 12, obstacleM: 0 }], tiles: t, obstacles: [], manualObstacles: [wall] })
+  assert.equal(at(near.results[0], 0, 1100)!.cls, CLS.B_WALL, '沒有 OSM 網格：靠粗網格擋')
+  assert.equal(at(near.results[0], 0, 900)!.cls, CLS.VIS_R)
+  const farB: Obstacle = { kind: OBST_BUILDING, heightM: 30, rings: [ring(-60, 2400, 120, 60)], src: 'tag' }
+  const mixed = runIrJob({ stations: [{ params: base(), z: 12, obstacleM: 800 }], tiles: t, obstacles: [], manualObstacles: [farB] })
+  assert.equal(at(mixed.results[0], 0, 2800)!.cls, CLS.B_BUILDING, 'OSM 網格只到 800 m，2.4 公里外手畫的樓照樣擋')
+})
+
+test('缺角畫法：看不到的地方不上色（留空），統計照樣算；原因畫法會上色', () => {
+  const dem = new DemMosaic(tiles(3000, () => 5))
+  const r = computeViewshed(base({ panCenterDeg: 0, panWidthDeg: 180 }), dem, null, { rays: 720 })
+  const alphaAt = (img: ReturnType<typeof renderViewshed>, x: number, y: number) => {
+    const [lat, lng] = LL(x, y)
+    const px = Math.floor(((lng - img.bounds[0][1]) / (img.bounds[1][1] - img.bounds[0][1])) * img.w)
+    const merc = (a: number) => Math.log(Math.tan(Math.PI / 4 + (a * Math.PI) / 360))
+    const py = Math.floor(((merc(img.bounds[1][0]) - merc(lat)) / (merc(img.bounds[1][0]) - merc(img.bounds[0][0]))) * img.h)
+    return img.rgba[(py * img.w + px) * 4 + 3]
+  }
+  const notch = renderViewshed([r], { maxPx: 300, display: { sensor: 'thermal', mode: 'notch' } })
+  const cause = renderViewshed([r], { maxPx: 300, display: { sensor: 'thermal', mode: 'cause' } })
+  assert.equal(alphaAt(notch, 0, -1500), 0, '扇區外（南邊）留空＝缺角')
+  assert.ok(alphaAt(notch, 0, 1500) > 0, '北邊看得到的有上色')
+  assert.ok(alphaAt(cause, 0, -1500) > 0, '原因畫法：扇區外也上色')
+  assert.ok(notch.counts[CLS.B_SECTOR] > 0 && Math.abs(notch.counts[CLS.B_SECTOR] - cause.counts[CLS.B_SECTOR]) < 1, '兩種畫法統計一樣')
+})
+
+test('缺角外框：扇區外的方位落回站台（缺角），樓後的方位縮到樓那裡', () => {
+  const dem = new DemMosaic(tiles(3000, () => 5))
+  const grid = makeObstacleGrid(LAT0, LNG0, 1000)
+  rasterizeObstacles(grid, [{ kind: OBST_BUILDING, heightM: 40, rings: [ring(250, -40, 40, 80)], src: 'tag' }])
+  const r = computeViewshed(base({ panCenterDeg: 90, panWidthDeg: 180 }), dem, grid, { rays: 1440 })
+  const out = coverageOutline(r, r.dri, 360)
+  assert.equal(out.length, 360)
+  const dist = (p: [number, number]) => Math.hypot(...XY(...p))
+  const atBrg = (deg: number) => out[Math.round((deg / 360) * out.length) % out.length]
+  assert.ok(dist(atBrg(270)) < 1, '正西（扇區外）落在站台上')
+  assert.ok(Math.abs(dist(atBrg(30)) - 3000) < 20, `東北看到 3 公里：${dist(atBrg(30))}`)
+  assert.ok(dist(atBrg(90)) < 300, `正東被樓擋，外框縮到樓：${dist(atBrg(90))}`)
+  assert.deepEqual(coverageOutline(r, null), [])
+})
+
+test('畫出來的類別：看得到的照距離分三級；超過鏡頭距離＝範圍外；海面旗標不影響', () => {
+  const dri = { d: 2000, r: 800, i: 300 }
+  assert.equal(displayClass(CLS.VIS, 200, dri), CLS.VIS_I)
+  assert.equal(displayClass(CLS.VIS | SEA_BIT, 500, dri), CLS.VIS_R)
+  assert.equal(displayClass(CLS.VIS, 1500, dri), CLS.VIS_D)
+  assert.equal(displayClass(CLS.VIS, 2500, dri), CLS.NONE)
+  assert.equal(displayClass(CLS.B_TERRAIN, 2500, dri), CLS.NONE, '盲區超過鏡頭距離也不畫')
+  assert.equal(displayClass(CLS.B_TERRAIN, 1000, dri), CLS.B_TERRAIN)
+  assert.equal(displayClass(CLS.VIS, 100, null), CLS.NONE, '這站沒有這個鏡頭')
 })

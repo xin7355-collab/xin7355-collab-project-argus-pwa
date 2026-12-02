@@ -49,9 +49,33 @@ export interface IrStation {
   panWidthDeg: number
   /** 最多能往下看幾度：雲台可朝正下＝90；固定鏡頭約是垂直視角的一半加上俯仰角。 */
   maxDepressionDeg: number
+  /** 熱像距離怎麼來：spec＝照鏡頭規格算（再依天氣折減）；manual＝自己填（填多少用多少）。 */
+  thermalMode?: 'spec' | 'manual'
+  /** 自己填的熱像距離（公尺）。 */
+  thermalManual?: ManualDri
+  /** 可見光鏡頭自己填的距離（公尺）；沒有＝這站沒有可見光鏡頭。 */
+  visibleManual?: ManualDri
+  /** 手動遮蔽方位：鐵塔、自己的建物、旁邊的樹擋住某些方位時用。 */
+  blindSectors?: BlindSector[]
   /** 暫時關閉（不算、不畫，設定留著）。 */
   off?: boolean
 }
+
+/** 自己填的偵測／辨認／識別距離（公尺）。只填偵測時，辨認、識別照 Johnson 比例（1/4、1/8）推。 */
+export interface ManualDri {
+  d: number
+  r?: number
+  i?: number
+}
+
+/** 手動遮蔽方位：從 fromDeg 順時針到 toDeg，距站台 fromM 公尺以外都算看不到（0＝整個方位）。 */
+export interface BlindSector {
+  fromDeg: number
+  toDeg: number
+  fromM: number
+}
+
+export const MAX_BLIND_SECTORS = 12
 
 export interface IrLens {
   id: string
@@ -149,6 +173,10 @@ export interface IrSettings {
   treeDefaultM: number
   /** 涵蓋圖的濃淡（0–1）：只影響顯示，不用重算。 */
   overlayOpacity: number
+  /** 看哪個鏡頭：熱像、可見光、兩個合併（每個等級取看得遠的）。只影響顯示。 */
+  sensor: 'thermal' | 'visible' | 'both'
+  /** 畫法：notch＝缺角（只畫看得到的，盲區、轉不到的方位留空）；cause＝看不到的也照原因上色。只影響顯示。 */
+  drawMode: 'notch' | 'cause'
 }
 
 export const IR_DEFAULT_SETTINGS: IrSettings = {
@@ -165,6 +193,8 @@ export const IR_DEFAULT_SETTINGS: IrSettings = {
   buildingDefaultM: 9,
   treeDefaultM: 12,
   overlayOpacity: 0.7,
+  sensor: 'thermal',
+  drawMode: 'notch',
 }
 
 export const IR_OPACITY = [
@@ -205,6 +235,37 @@ export interface Dri {
   d: number
   r: number
   i: number
+}
+
+/** 自己填的距離 → 三個等級（缺的照比例推；保證 識別 ≤ 辨認 ≤ 偵測）。 */
+export function manualDri(m: ManualDri): Dri {
+  const d = Math.max(1, m.d)
+  const r = Math.min(d, m.r && m.r > 0 ? m.r : d / 4)
+  const i = Math.min(r, m.i && m.i > 0 ? m.i : d / 8)
+  return { d, r, i }
+}
+
+/** 兩個鏡頭在這個條件下實際的距離（公尺）。熱像照規格算的會依天氣折減；自己填的照填的用。 */
+export function stationRanges(
+  s: IrStation,
+  target: IrTarget,
+  w: IrWeather,
+  contrast: IrContrast,
+): { thermal: Dri; visible: Dri | null; spec: DriResult | null } {
+  const manual = s.thermalMode === 'manual' && s.thermalManual && s.thermalManual.d > 0
+  const spec = manual ? null : stationDri(s, target, w, contrast)
+  return {
+    thermal: manual ? manualDri(s.thermalManual!) : spec!.eff,
+    visible: s.visibleManual && s.visibleManual.d > 0 ? manualDri(s.visibleManual) : null,
+    spec,
+  }
+}
+
+/** 方位在不在一組遮蔽方位裡（從 from 順時針到 to，可跨過正北）。 */
+export function inBlindSector(bearingDeg: number, b: BlindSector): boolean {
+  const span = (((b.toDeg - b.fromDeg) % 360) + 360) % 360
+  const off = (((bearingDeg - b.fromDeg) % 360) + 360) % 360
+  return span === 0 ? false : off <= span
 }
 
 /** 幾何 DRI 距離（公尺）。 */
@@ -437,8 +498,34 @@ export function normalizeIrStation(r: Partial<IrStation>): IrStation {
     panCenterDeg: ((num(r.panCenterDeg, 0) % 360) + 360) % 360,
     panWidthDeg: Math.max(5, Math.min(360, num(r.panWidthDeg, 360))),
     maxDepressionDeg: Math.max(1, Math.min(90, num(r.maxDepressionDeg, 90))),
+    thermalMode: r.thermalMode === 'manual' ? 'manual' : 'spec',
+    thermalManual: normalizeManualDri(r.thermalManual),
+    visibleManual: normalizeManualDri(r.visibleManual),
+    blindSectors: normalizeSectors(r.blindSectors),
     off: r.off === true ? true : undefined,
   }
+}
+
+function normalizeManualDri(v: unknown): ManualDri | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const o = v as Partial<ManualDri>
+  if (!(typeof o.d === 'number' && Number.isFinite(o.d) && o.d > 0)) return undefined
+  const pos = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : undefined)
+  return { d: Math.min(200_000, o.d), r: pos(o.r), i: pos(o.i) }
+}
+
+function normalizeSectors(v: unknown): BlindSector[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const wrap = (x: number) => ((x % 360) + 360) % 360
+  const out: BlindSector[] = []
+  for (const x of v) {
+    if (!x || typeof x !== 'object') continue
+    const o = x as Partial<BlindSector>
+    if (typeof o.fromDeg !== 'number' || typeof o.toDeg !== 'number' || !Number.isFinite(o.fromDeg) || !Number.isFinite(o.toDeg)) continue
+    out.push({ fromDeg: wrap(o.fromDeg), toDeg: wrap(o.toDeg), fromM: Math.max(0, num(o.fromM, 0)) })
+    if (out.length >= MAX_BLIND_SECTORS) break
+  }
+  return out.length ? out : undefined
 }
 
 export function normalizeIrSettings(r: Partial<IrSettings> | null | undefined): IrSettings {
@@ -465,6 +552,8 @@ export function normalizeIrSettings(r: Partial<IrSettings> | null | undefined): 
     buildingDefaultM: Math.max(2, Math.min(100, num(o.buildingDefaultM, d.buildingDefaultM))),
     treeDefaultM: Math.max(2, Math.min(40, num(o.treeDefaultM, d.treeDefaultM))),
     overlayOpacity: Math.max(0.2, Math.min(1, num(o.overlayOpacity, d.overlayOpacity))),
+    sensor: o.sensor === 'visible' || o.sensor === 'both' ? o.sensor : 'thermal',
+    drawMode: o.drawMode === 'cause' ? 'cause' : 'notch',
   }
 }
 

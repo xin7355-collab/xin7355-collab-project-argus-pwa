@@ -10,19 +10,26 @@
 import { dem, chooseZoom, tilesForBbox, type Bbox, type DemTile } from './dem'
 import { overpassQuery, type OsmElement } from './overpassClient'
 import { obstacleQuery, obstaclesFromElements, summarizeObstacles, metersPerDeg, type Obstacle, type ObstacleSummary, type ObstacleFlags } from './irObstacles'
-import { runIrJob, type IrJob, type IrJobOut, type ViewshedParams } from './viewshed'
+import { runIrJob, renderViewshed, type IrJob, type IrJobOut, type ViewshedParams, type ViewshedResult, type DisplayOpts, type RenderOut, type Dri3 } from './viewshed'
 import { getCachedOsm, putCachedOsm } from './osmCache'
-import { stationDri, irTarget, irWeather, irContrast, irKFactor, type IrStation, type IrSettings, type DriResult } from './irStation'
+import { stationRanges, irTarget, irWeather, irContrast, irKFactor, type IrStation, type IrSettings, type DriResult } from './irStation'
+import { manualToObstacles, manualBlindRings, type ManualShape } from './irManual'
 
 /** 算到多遠為止（m）：冷卻型長程機在乾冷天可以算出 50 公里，手機算不動、也沒意義（早就沉到地平線下）。 */
 export const IR_MAX_RANGE_M = 40_000
 
 export interface IrStationRun {
   station: IrStation
-  dri: DriResult
+  /** 熱像、可見光這次用的距離（m）；spec＝照規格算的細節（自己填時為 null）。 */
+  ranges: { thermal: Dri3; visible: Dri3 | null; spec: DriResult | null }
   params: ViewshedParams
   z: number
   obstacleM: number
+}
+
+/** 設定裡的「看哪個鏡頭、怎麼畫」。 */
+export function displayOf(s: IrSettings): DisplayOpts {
+  return { sensor: s.sensor, mode: s.drawMode }
 }
 
 export function stationBbox(lat: number, lng: number, radiusM: number): Bbox {
@@ -45,24 +52,29 @@ export function planIrRun(stations: IrStation[], s: IrSettings): IrStationRun[] 
   return stations
     .filter((st) => !st.off)
     .map((st) => {
-      const dri = stationDri(st, target, weather, contrast)
-      const maxM = Math.min(dri.eff.d, IR_MAX_RANGE_M)
+      const ranges = stationRanges(st, target, weather, contrast)
+      const cap = (d: Dri3): Dri3 => ({ d: Math.min(d.d, IR_MAX_RANGE_M), r: Math.min(d.r, IR_MAX_RANGE_M), i: Math.min(d.i, IR_MAX_RANGE_M) })
+      const thermal = cap(ranges.thermal)
+      const visible = ranges.visible ? cap(ranges.visible) : null
+      const maxM = Math.max(thermal.d, visible?.d ?? 0)
       const params: ViewshedParams = {
         lat: st.lat,
         lng: st.lng,
         mastM: st.mastM,
         targetM: target.heightM,
-        dri: { d: maxM, r: Math.min(dri.eff.r, maxM), i: Math.min(dri.eff.i, maxM) },
+        dri: thermal,
+        visDri: visible,
         k,
         panCenterDeg: st.panCenterDeg,
         panWidthDeg: st.panWidthDeg,
         maxDepressionDeg: st.maxDepressionDeg,
         waveM: s.waveM,
         wavePeriodS: s.wavePeriodS,
+        blindSectors: st.blindSectors,
       }
       return {
         station: st,
-        dri,
+        ranges: { thermal, visible, spec: ranges.spec },
         params,
         z: chooseZoom(stationBbox(st.lat, st.lng, maxM + 300), 36),
         obstacleM: anyObst ? Math.min(s.obstacleKm * 1000, maxM) : 0,
@@ -71,11 +83,13 @@ export function planIrRun(stations: IrStation[], s: IrSettings): IrStationRun[] 
 }
 
 /** 輸入沒變就不用重算；變了面板要提醒「按重新計算」。 */
-export function irInputsKey(stations: IrStation[], s: IrSettings): string {
-  // 濃淡只影響顯示；目前天氣只有選它的時候才算數
-  const { live, overlayOpacity, ...rest } = s
+export function irInputsKey(stations: IrStation[], s: IrSettings, manual: ManualShape[] = []): string {
+  // 濃淡、看哪個鏡頭、畫法只影響顯示（換了只重畫）；目前天氣只有選它的時候才算數
+  const { live, overlayOpacity, sensor, drawMode, ...rest } = s
   void overlayOpacity
-  return JSON.stringify({ st: stations.filter((x) => !x.off), s: rest, live: s.weatherId === 'live' ? live : null })
+  void sensor
+  void drawMode
+  return JSON.stringify({ st: stations.filter((x) => !x.off), s: rest, live: s.weatherId === 'live' ? live : null, m: manual })
 }
 
 // ── OSM 遮蔽物 ────────────────────────────────────────────────
@@ -187,7 +201,38 @@ function runJob(job: IrJob, onProgress: (t: string) => void, signal?: AbortSigna
     w.addEventListener('message', onMsg)
     w.addEventListener('error', onErr)
     signal?.addEventListener('abort', onAbort)
-    w.postMessage({ id, job })
+    w.postMessage({ id, type: 'run', job })
+  })
+}
+
+/**
+ * 只重畫（換鏡頭、換畫法）：視線不用重算。結果陣列複製一份丟給 Worker 畫，
+ * 主執行緒留著原本那份（點地圖查詢要用）。沒有 Worker 就在前景畫（約零點幾秒）。
+ */
+export function renderOnly(results: ViewshedResult[], display: DisplayOpts, maxPx = 1536): Promise<RenderOut> {
+  const w = getWorker()
+  if (!w) return Promise.resolve(renderViewshed(results, { maxPx, display }))
+  const id = ++seq
+  return new Promise((resolve, reject) => {
+    const done = () => {
+      w.removeEventListener('message', onMsg)
+      w.removeEventListener('error', onErr)
+    }
+    const onMsg = (ev: MessageEvent) => {
+      const m = ev.data as { id: number; type: string; image?: RenderOut; message?: string }
+      if (m.id !== id) return
+      done()
+      if (m.type === 'image') resolve(m.image!)
+      else reject(new Error(`重畫失敗：${m.message}`))
+    }
+    const onErr = (ev: ErrorEvent) => {
+      ev.preventDefault()
+      done()
+      resolve(renderViewshed(results, { maxPx, display }))
+    }
+    w.addEventListener('message', onMsg)
+    w.addEventListener('error', onErr)
+    w.postMessage({ id, type: 'render', results, display, maxPx })
   })
 }
 
@@ -228,18 +273,20 @@ export interface IrComputeOpts {
 export async function computeIrCoverage(
   stations: IrStation[],
   s: IrSettings,
+  manual: ManualShape[],
   onProgress: (text: string) => void,
   signal?: AbortSignal,
   opts: IrComputeOpts = { osm: 'fetch' },
 ): Promise<IrCoverage> {
   const runs = planIrRun(stations, s)
   if (!runs.length) throw new Error('沒有開著的站台：先在「站台」分頁新增，或把關掉的打開')
-  const key = irInputsKey(stations, s)
+  const key = irInputsKey(stations, s, manual)
 
-  // 1. 地形圖磚
+  // 1. 地形圖磚（範圍取兩個鏡頭裡看得遠的那個）
   const need = new Map<string, { z: number; x: number; y: number }>()
   for (const r of runs) {
-    for (const t of tilesForBbox(stationBbox(r.params.lat, r.params.lng, r.params.dri.d + 300), r.z)) need.set(`${r.z}/${t.x}/${t.y}`, { z: r.z, ...t })
+    const far = Math.max(r.params.dri.d, r.params.visDri?.d ?? 0)
+    for (const t of tilesForBbox(stationBbox(r.params.lat, r.params.lng, far + 300), r.z)) need.set(`${r.z}/${t.x}/${t.y}`, { z: r.z, ...t })
   }
   const list = [...need.values()]
   const tiles: DemTile[] = []
@@ -291,7 +338,10 @@ export async function computeIrCoverage(
     stations: runs.map((r) => ({ params: r.params, z: r.z, obstacleM: r.obstacleM })),
     tiles: tiles.map((t) => ({ z: t.z, x: t.x, y: t.y, heights: t.heights })),
     obstacles,
+    manualObstacles: manualToObstacles(manual),
+    manualBlind: manualBlindRings(manual),
     maxPx: 1536,
+    display: displayOf(s),
   }
   const out = await runJob(job, onProgress, signal)
   onProgress('畫到地圖上')

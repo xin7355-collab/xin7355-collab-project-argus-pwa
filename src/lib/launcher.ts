@@ -102,7 +102,7 @@ export const GROUPS: LaunchGroup[] = [
       t('radar', '📡', '雷達涵蓋', '沿岸／風電雷達涵蓋與遮蔽'),
       t('microwave', '📶', '微波鏈路', '備用鏈路路徑遮蔽、雨衰'),
       t('lookout', '👁️', '瞭望哨', '目視範圍與死角'),
-      t('irstation', '🌡️', '紅外線', '熱像站台：偵測／辨認距離，盲區分原因（山、建物、防風林、堤防、曲率、浪）'),
+      t('irstation', '🌡️', '紅外線站台', '熱像＋可見光：看得到多遠、盲區畫成缺角（山、建物、防風林、堤防、曲率、浪），可自己填距離、畫盲區'),
       a('gnss', '📵', 'GPS 干擾', '用飛機回報的定位精度推估哪裡有 GPS 干擾；再按一次關掉'),
     ],
   },
@@ -126,12 +126,13 @@ export const PEEK_IDS = ['quickscan', 'ais', 'optical', 'rescue', 'seastate'] as
 export const MAX_PEEK = 5
 
 export interface LaunchContext {
-  /** 機敏鎖上鎖中：雷達涵蓋、紅外線站台整格不出現（外人看不到有這個功能）。 */
+  /** 機敏鎖上鎖中：雷達涵蓋整格不出現（外人看不到有這個功能）。 */
   radarLocked: boolean
 }
 
 /** 機敏鎖管的工具：站台位置是敏感資料，鎖著時連入口都不出現。 */
-export const LOCKED_TOOLS = ['radar', 'irstation'] as const
+// 紅外線站台原本也鎖，但使用者設了 PIN 之後就「找不到紅外線站台」——鎖只留給雷達（使用者要求才加回來）
+export const LOCKED_TOOLS = ['radar'] as const
 
 /** 依目前狀態過濾後的分組（上鎖時拿掉機敏工具；空的組不顯示）。 */
 export function visibleGroups(ctx: LaunchContext, groups: LaunchGroup[] = GROUPS): LaunchGroup[] {
@@ -157,7 +158,7 @@ export function modeMeta(mode: TacticalMode): LaunchItem | undefined {
 //
 // 功能三十幾個，靠分組找要先猜它被分在哪；直接打想做的事比較快。
 // 同義詞收台灣海上常講的說法（含英文縮寫）。只在「看得到的格子」裡找：
-// 機敏鎖鎖著時雷達涵蓋、紅外線兩格本來就不在清單裡，打什麼都找不到，不會露出有這兩個功能。
+// 機敏鎖鎖著時雷達涵蓋那一格本來就不在清單裡，打什麼都找不到，不會露出有這個功能。
 export const SYNONYMS: Record<string, string[]> = {
   quickscan: ['掃描', '一鍵', '亮點', '可疑', '這片海'],
   ais: ['船', '船位', '漁船', '貨輪', 'mmsi', '船名', '追蹤', '暗船'],
@@ -248,7 +249,7 @@ export function persistPeekIds(ids: string[] | null): void {
 
 /**
  * 收起時那一排實際要顯示的格子：使用者挑的（照挑的順序）；沒挑過或挑的都不見了就用預設。
- * 看不到的格子（機敏鎖鎖著時的雷達、紅外線）直接跳過，不留空格、不露出有這個功能。
+ * 看不到的格子（機敏鎖鎖著時的雷達涵蓋）直接跳過，不留空格、不露出有這個功能。
  */
 export function resolvePeek(stored: string[] | null, groups: LaunchGroup[] = GROUPS): LaunchItem[] {
   const pick = (ids: readonly string[]) => {
