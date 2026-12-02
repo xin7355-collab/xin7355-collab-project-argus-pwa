@@ -1,6 +1,7 @@
 import { useTacticalStore } from '../store/tacticalStore'
 import { FEED_LOOK, type FeedStatus } from '../lib/feedState'
 import { BaseStylePicker } from './BaseStylePicker'
+import { CloseButton } from './CloseButton'
 
 /**
  * 統一圖層視窗（🗂️）：分類 + 打勾管理所有跨模式圖層。
@@ -104,7 +105,7 @@ export function LayerManager() {
                     全部關閉
                   </button>
                 )}
-                <button onClick={() => setOpen(false)} className="text-slate-400 active:scale-95">✕</button>
+                <CloseButton onClick={() => setOpen(false)} />
               </div>
             </div>
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTacticalStore } from '../store/tacticalStore'
 import { computeNightPlan } from '../lib/astro'
+import { CloseButton } from './CloseButton'
 
 /**
  * 夜勤光照規劃器（🌙）：日落／天文曙暮光／月出月落／月相照明度，並標出天文夜內
@@ -35,9 +36,7 @@ function NightOpsPanelOpen() {
       <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-700 bg-tactical-bg p-4">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-base font-bold text-tactical-cyan">🌙 夜勤光照規劃</h2>
-          <button onClick={() => setOpen(false)} className="text-slate-400 active:scale-95">
-            ✕
-          </button>
+          <CloseButton onClick={() => setOpen(false)} />
         </div>
 
         <div className="mb-3 flex items-center justify-between text-[0.625rem] text-slate-400">

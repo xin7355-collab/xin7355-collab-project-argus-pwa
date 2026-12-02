@@ -9,6 +9,7 @@ import { elevation } from '../lib/elevation'
 import { parseCoord, fmtDDM } from '../lib/coordParse'
 import { saveOrShareText, saveResultMsg } from '../lib/fileShare'
 import { CoordField } from './CoordField'
+import { CloseButton } from './CloseButton'
 
 /**
  * 現場點位面板（🚩）：把「搜尋地址/景點 → 存成自訂點位 → 群組開關 → 海拔」
@@ -197,7 +198,7 @@ export function FieldOpsPanel() {
           <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-700 bg-tactical-bg p-4">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-base font-bold text-tactical-cyan">🔎 搜尋 / 現場點位</h2>
-              <button onClick={() => setOpen(false)} className="text-slate-400 active:scale-95">✕</button>
+              <CloseButton onClick={() => setOpen(false)} />
             </div>
 
             {/* 隱私總開關 */}

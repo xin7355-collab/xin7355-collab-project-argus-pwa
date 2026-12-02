@@ -37,6 +37,7 @@ import { formatDist } from '../lib/units'
 import { saveOrShareText, saveResultMsg } from '../lib/fileShare'
 import { CoordField } from './CoordField'
 import { runIrCoverage, stopIrCoverage, seaShares, redrawIrCoverage } from './irRunner'
+import { CloseButton } from './CloseButton'
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 const pct = (v: number) => `${v >= 0.095 ? Math.round(v * 100) : (v * 100).toFixed(1)}%`
@@ -572,9 +573,7 @@ function IrStationPanelOpen() {
       <div className="flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-slate-700 bg-tactical-bg">
         <div className="flex items-center justify-between px-4 pt-3">
           <h2 className="text-base font-bold text-orange-300">🌡️ 紅外線站台</h2>
-          <button onClick={close} aria-label="關閉" className="flex h-10 w-10 items-center justify-center text-lg text-slate-400 active:scale-95">
-            ✕
-          </button>
+          <CloseButton onClick={close} />
         </div>
         <div className="mx-4 mt-1 flex gap-1 rounded-lg bg-slate-900/60 p-1">
           {tabBtn('stations', '📍站台')}

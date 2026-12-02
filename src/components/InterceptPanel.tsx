@@ -4,6 +4,7 @@ import { CoordField } from './CoordField'
 import { solveIntercept, courseToText } from '../lib/intercept'
 import { buildSitrep, shareReport } from '../lib/report'
 import { cogText, lockText, sogText } from '../lib/aisStore'
+import { CloseButton } from './CloseButton'
 
 /**
  * 攔截計算（🎯）：輸入目標位置／航向／航速與我方航速，算出「該往哪個方向開、
@@ -97,7 +98,7 @@ export function InterceptPanel() {
       <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-700 bg-tactical-bg p-4">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-base font-bold text-tactical-cyan">🎯 攔截計算</h2>
-          <button onClick={() => setOpen(false)} className="text-slate-400 active:scale-95">✕</button>
+          <CloseButton onClick={() => setOpen(false)} />
         </div>
 
         {/* 我方 */}

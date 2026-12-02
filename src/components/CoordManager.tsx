@@ -4,6 +4,7 @@ import { parseCoord, fmtDecimal, fmtDDM, fmtDMS } from '../lib/coordParse'
 import { shareReport, buildSitrep } from '../lib/report'
 import { openGmaps } from '../lib/geocode'
 import type { SavedCoord } from '../lib/savedCoords'
+import { CloseButton } from './CloseButton'
 
 /**
  * 座標管理器：萬用座標輸入（自動判讀多格式）＋ 跳過去 ＋ 釘選/最愛，
@@ -83,9 +84,7 @@ export function CoordManager() {
                     📤 匯出/分享
                   </button>
                 )}
-                <button onClick={() => setOpen(false)} className="text-slate-400 active:scale-95">
-                  ✕
-                </button>
+                <CloseButton onClick={() => setOpen(false)} />
               </div>
             </div>
 

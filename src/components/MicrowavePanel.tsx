@@ -4,6 +4,7 @@ import { analyzePath, pathDistanceKm, type PathAnalysis } from '../lib/pathProfi
 import { MICROWAVE_BANDS, compareBands, linkBudget } from '../lib/microwave'
 import { formatDist } from '../lib/units'
 import { CoordField } from './CoordField'
+import { CloseButton } from './CloseButton'
 
 /** 端點：可從既有站台清單挑，或手動輸入座標。 */
 interface Endpoint {
@@ -166,9 +167,7 @@ export function MicrowavePanel() {
       <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-700 bg-tactical-bg p-4">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-base font-bold text-tactical-cyan">📶 微波備用鏈路</h2>
-          <button onClick={() => setOpenTool(null)} className="text-slate-400 active:scale-95">
-            ✕
-          </button>
+          <CloseButton onClick={() => setOpenTool(null)} />
         </div>
         <p className="mb-3 text-[0.625rem] leading-relaxed text-slate-400">
           兩端點之間的<b>路徑剖面</b>分析：途中有沒有遮蔽物、Fresnel 淨空夠不夠、

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTacticalStore } from '../store/tacticalStore'
 import { verifySecurePin } from '../lib/secure'
+import { CloseButton } from './CloseButton'
 
 /**
  * 機敏功能解鎖視窗：由不明顯手勢（功能清單最下面的版本號連點 5 下）觸發。
@@ -32,16 +33,13 @@ export function SecureUnlock() {
       <div className="w-full max-w-xs rounded-xl border border-slate-700 bg-tactical-bg p-4">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-bold text-tactical-cyan">🔒 機敏功能</h2>
-          <button
+          <CloseButton
             onClick={() => {
               setOpen(false)
               setPin('')
               setErr(false)
             }}
-            className="text-slate-400 active:scale-95"
-          >
-            ✕
-          </button>
+          />
         </div>
         <input
           type="password"

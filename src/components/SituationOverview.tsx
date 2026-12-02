@@ -3,6 +3,7 @@ import { isCwaConfigured } from '../lib/config'
 import { fetchCwaAlerts } from '../lib/cwaAlerts'
 import { analyzeApproach, analyzeVessels } from '../lib/aisAnomaly'
 import { useTacticalStore } from '../store/tacticalStore'
+import { CloseButton } from './CloseButton'
 
 /**
  * 🚨 狀況總覽卡（全模式共用浮動小卡）：把三類即時風險彙整成「一顆藥丸＋可點開清單」。
@@ -87,7 +88,7 @@ export function SituationOverview() {
         <div className="pointer-events-auto mt-1 max-h-[62vh] w-full overflow-y-auto rounded-xl border border-slate-700 bg-tactical-bg/95 p-2 shadow-lg">
           <div className="mb-1 flex items-center justify-between">
             <span className="text-[0.6875rem] font-semibold text-tactical-cyan">🚨 即時狀況總覽</span>
-            <button onClick={() => setOpen(false)} className="text-slate-400 active:scale-95">✕</button>
+            <CloseButton onClick={() => setOpen(false)} />
           </div>
 
           {/* ① 趨近我方 */}

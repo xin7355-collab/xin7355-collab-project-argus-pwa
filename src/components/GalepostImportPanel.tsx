@@ -13,6 +13,7 @@ import {
   type GpPlace,
   type GpTarget,
 } from '../lib/galepostImport'
+import { CloseButton } from './CloseButton'
 
 const DESTS: GpDest[] = ['radar', 'ir', 'radio', 'lookout']
 const DEST_NAME: Record<GpDest, string> = { radar: '雷達', ir: '紅外線', radio: '中繼台', lookout: '瞭望哨' }
@@ -173,9 +174,7 @@ function GalepostImportOpen() {
       <div className="flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-slate-700 bg-tactical-bg">
         <div className="flex items-center justify-between px-4 pt-3">
           <h2 className="text-base font-bold text-sky-300">📥 匯入風哨站台</h2>
-          <button onClick={() => setOpenTool(null)} aria-label="關閉" className="flex h-10 w-10 items-center justify-center text-lg text-slate-400 active:scale-95">
-            ✕
-          </button>
+          <CloseButton onClick={() => setOpenTool(null)} />
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-3">

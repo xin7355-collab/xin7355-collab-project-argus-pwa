@@ -13,6 +13,7 @@ import {
 import { terrainCoverage } from '../lib/terrain'
 import { saveOrShareText, saveResultMsg } from '../lib/fileShare'
 import { CoordField } from './CoordField'
+import { CloseButton } from './CloseButton'
 
 const EYE_PRESETS = [2, 5, 10, 30, 100]
 
@@ -134,9 +135,7 @@ export function LookoutPanel() {
           <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-700 bg-tactical-bg p-4">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-base font-bold text-lime-300">👁️ 瞭望哨視域</h2>
-              <button onClick={() => setOpen(false)} className="text-slate-400 active:scale-95">
-                ✕
-              </button>
+              <CloseButton onClick={() => setOpen(false)} />
             </div>
             <p className="mb-3 text-[0.625rem] leading-relaxed text-slate-400">
               沿岸/高地觀測點<b>看得到哪片海</b>：目視地平線＋辨識距離取小，再用地形切出

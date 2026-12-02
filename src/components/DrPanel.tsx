@@ -5,6 +5,7 @@ import { projectPosition, courseToText } from '../lib/intercept'
 import { buildSitrep, shareReport } from '../lib/report'
 import { fmtDDM } from '../lib/coordParse'
 import { cogText, lockText, sogText } from '../lib/aisStore'
+import { CloseButton } from './CloseButton'
 
 const MINS = [15, 30, 60, 120]
 
@@ -84,7 +85,7 @@ export function DrPanel() {
       <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-700 bg-tactical-bg p-4">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-base font-bold text-tactical-cyan">🧭 推算船位</h2>
-          <button onClick={() => setOpen(false)} className="text-slate-400 active:scale-95">✕</button>
+          <CloseButton onClick={() => setOpen(false)} />
         </div>
 
         {/* 起點 */}

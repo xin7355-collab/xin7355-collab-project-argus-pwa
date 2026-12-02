@@ -4,6 +4,7 @@ import { classifyDevice, readDeviceFacts } from '../lib/device'
 import { visibleGroups, resolvePeek, searchItems, togglePeek, MAX_PEEK, type LaunchItem } from '../lib/launcher'
 import { launch } from './useLaunch'
 import { VersionTag } from './VersionTag'
+import { CloseButton } from './CloseButton'
 
 interface TileProps {
   item: LaunchItem
@@ -149,9 +150,7 @@ export function Launcher() {
             className="min-h-[2.75rem] w-full rounded-xl border border-slate-700 bg-slate-900/70 pl-3 pr-10 text-sm text-slate-100 placeholder:text-slate-500"
           />
           {q && (
-            <button onClick={() => setQ('')} aria-label="清除" className="absolute right-0 top-0 flex h-[2.75rem] w-10 items-center justify-center text-slate-400 active:scale-95">
-              ✕
-            </button>
+            <CloseButton onClick={() => setQ('')} label="清除" className="absolute right-0 top-0 text-slate-400" />
           )}
         </div>
         <button

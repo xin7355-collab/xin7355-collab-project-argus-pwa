@@ -40,6 +40,7 @@ import { adsbAnchor, aircraftName, emergencyText, fetchAdsb, isHelicopter, norma
 import { getSunTimes } from '../lib/astro'
 import { errText } from '../lib/feedState'
 import { formatDist } from '../lib/units'
+import { CloseButton } from './CloseButton'
 
 type Load<T> = { state: 'loading' } | { state: 'ok'; data: T } | { state: 'error'; msg: string } | { state: 'not_ready'; msg: string }
 
@@ -268,9 +269,7 @@ export function DronePanel() {
     >
       <div className="mb-1 flex items-center justify-between">
         <h2 className="text-base font-bold text-tactical-cyan">🛸 無人機</h2>
-        <button onClick={close} className="h-9 w-9 text-slate-400 active:scale-95" aria-label="關閉">
-          ✕
-        </button>
+        <CloseButton onClick={close} />
       </div>
       <div className="mb-2 flex items-center justify-between gap-2 text-[0.625rem] text-slate-400">
         <span>

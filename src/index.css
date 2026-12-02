@@ -745,6 +745,18 @@ html.sheet-tall .leaflet-bottom {
   background: #1e293b !important;
   color: #e2e8f0 !important;
 }
+/* 地圖說明框的 ×：Leaflet 預設 24×24，手指很難按。可點範圍放大到 44×44、字放大調亮。
+   多一層 .leaflet-popup 提高權重：leaflet.css 由 MapContainer 載入，順序可能排在這支檔案後面。 */
+.leaflet-container .leaflet-popup a.leaflet-popup-close-button {
+  width: 44px;
+  height: 44px;
+  font: 22px/44px system-ui, sans-serif;
+  color: #cbd5e1;
+}
+/* 右邊留位置給放大的 ×，第一行字不會被蓋住 */
+.leaflet-container .leaflet-popup .leaflet-popup-content {
+  margin-right: 40px;
+}
 
 /* ── 無障礙 ─────────────────────────────────────────────
    以前 viewport 鎖住縮放（user-scalable=no），視力不好的人沒辦法放大字。

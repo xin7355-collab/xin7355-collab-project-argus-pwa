@@ -23,6 +23,7 @@ import { antennaTopM } from '../lib/radio'
 import { WIND_FARMS } from '../lib/maritimeRef'
 import { saveOrShareText, saveResultMsg } from '../lib/fileShare'
 import { CoordField } from './CoordField'
+import { CloseButton } from './CloseButton'
 
 /** 常見天線高快捷（m）。 */
 const ANT_PRESETS = [10, 30, 50, 100, 300]
@@ -403,15 +404,12 @@ export function RadioPanel() {
           <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-700 bg-tactical-bg p-4">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-base font-bold text-tactical-cyan">📻 無線電中繼台覆蓋</h2>
-              <button
+              <CloseButton
                 onClick={() => {
                   setEditingId(null)
                   setOpen(false)
                 }}
-                className="text-slate-400 active:scale-95"
-              >
-                ✕
-              </button>
+              />
             </div>
             <p className="mb-3 text-[0.625rem] leading-relaxed text-slate-400">
               輸入中繼台資料，畫出<b>半透明覆蓋圈</b>（視距＋功率取小）。資料只存你手機、不上傳。

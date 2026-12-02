@@ -15,6 +15,7 @@ import { UI_SCALES } from '../lib/uiScale'
 import { SentinelLayerStatus } from './SentinelLayerStatus'
 import { useTacticalStore } from '../store/tacticalStore'
 import { looksLikeGalepost } from '../lib/galepostImport'
+import { CloseButton } from './CloseButton'
 
 /**
  * 設定面板：在 App 裡直接貼金鑰（存 localStorage），免去改環境變數再重新部署的麻煩。
@@ -119,9 +120,7 @@ export function SettingsPanel() {
           <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-700 bg-tactical-bg p-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-base font-bold text-tactical-cyan">⚙️ 資料源金鑰設定</h2>
-              <button onClick={() => setOpen(false)} className="text-slate-400 active:scale-95">
-                ✕
-              </button>
+              <CloseButton onClick={() => setOpen(false)} />
             </div>
 
             <p className="mb-3 text-[0.6875rem] leading-relaxed text-slate-400">

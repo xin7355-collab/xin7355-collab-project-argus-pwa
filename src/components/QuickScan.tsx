@@ -10,6 +10,7 @@ import {
 } from '../lib/quickScan'
 import { formatDist } from '../lib/units'
 import { distM } from '../lib/detection'
+import { CloseButton } from './CloseButton'
 
 /**
  * 一鍵「這片海現在有什麼」。
@@ -141,15 +142,12 @@ export function QuickScan() {
             <div className="mb-2 flex items-center justify-between">
               <span className="text-base font-bold text-tactical-cyan">⚡ 這片海現在有什麼</span>
               {!running && (
-                <button
+                <CloseButton
                   onClick={() => {
                     setSummary(null)
                     setPhase('idle')
                   }}
-                  className="text-slate-400 active:scale-95"
-                >
-                  ✕
-                </button>
+                />
               )}
             </div>
 

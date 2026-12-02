@@ -17,6 +17,7 @@ import { elevation } from '../lib/elevation'
 import { formatDist, toUnit, fromUnit, unitLabel, nmToKm } from '../lib/units'
 import { lobeStructure, clutterLimitedInnerKm, SEA_STATES } from '../lib/seaPropagation'
 import { CoordField } from './CoordField'
+import { CloseButton } from './CloseButton'
 
 /** 常見天線離地高快捷（m）。 */
 const ANTENNA_PRESETS = [10, 25, 40, 60, 100]
@@ -256,15 +257,12 @@ export function RadarPanel() {
                     </button>
                   ))}
                 </div>
-                <button
+                <CloseButton
                   onClick={() => {
                     setEditingId(null)
                     setOpen(false)
                   }}
-                  className="text-slate-400 active:scale-95"
-                >
-                  ✕
-                </button>
+                />
               </div>
             </div>
             <p className="mb-3 text-[0.625rem] leading-relaxed text-slate-400">

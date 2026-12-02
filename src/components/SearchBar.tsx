@@ -5,6 +5,7 @@ import { geocode, type GeoResult } from '../lib/geocode'
 import { matchVessels } from '../lib/vesselSearch'
 import { ageText, type Vessel } from '../lib/aisStore'
 import { errText } from '../lib/feedState'
+import { CloseButton } from './CloseButton'
 
 /**
  * 頂端搜尋列（像 Google Maps）。
@@ -126,9 +127,7 @@ export function SearchBar() {
             className="min-w-0 flex-1 bg-transparent text-[0.9375rem] text-slate-100 placeholder:text-slate-500 focus:outline-none"
           />
           {q && (
-            <button type="button" onClick={clear} className="shrink-0 px-1.5 text-slate-400 active:scale-90" aria-label="清除">
-              ✕
-            </button>
+            <CloseButton onClick={clear} label="清除" className="-mr-1 text-slate-400" />
           )}
         </form>
         <button

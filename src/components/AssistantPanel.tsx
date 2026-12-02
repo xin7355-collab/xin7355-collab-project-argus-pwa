@@ -3,6 +3,7 @@ import { useTacticalStore } from '../store/tacticalStore'
 import { getConfig } from '../lib/config'
 import { askAssistant, AssistantError, toSpeech, type AgentStep, type AssistantErrorKind } from '../lib/assistant'
 import { errText } from '../lib/feedState'
+import { CloseButton } from './CloseButton'
 
 type Turn = { q: string; a?: string; steps?: AgentStep[]; error?: string; kind?: AssistantErrorKind; pending?: boolean }
 
@@ -204,9 +205,7 @@ export function AssistantPanel() {
           >
             {speak ? '🔊' : '🔇'}
           </button>
-          <button onClick={() => setOpenTool(null)} className="min-h-[36px] px-2 text-slate-400 active:scale-95" aria-label="關閉">
-            ✕
-          </button>
+          <CloseButton onClick={() => setOpenTool(null)} />
         </div>
 
         {!configured ? (

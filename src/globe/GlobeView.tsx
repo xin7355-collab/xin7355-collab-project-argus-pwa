@@ -40,6 +40,7 @@ import { parseTle } from '../lib/tle'
 import { classifyDevice, readDeviceFacts } from '../lib/device'
 import { errText } from '../lib/feedState'
 import type { GlobeEngine, PickRef } from './cesiumEngine'
+import { CloseButton } from '../components/CloseButton'
 
 /** 衛星群組（Worker 允許的 celestrak 群組）與顏色。 */
 const SAT_GROUPS = [
@@ -410,7 +411,7 @@ export default function GlobeView() {
           </button>
           <button
             onClick={close}
-            className="ml-auto min-h-[36px] rounded-full border border-slate-500 bg-slate-900/90 px-3 text-xs font-bold text-slate-100"
+            className="ml-auto min-h-[2.75rem] rounded-full border border-slate-500 bg-slate-900/90 px-4 text-sm font-bold text-slate-100"
           >
             ✕ 回 2D
           </button>
@@ -452,9 +453,7 @@ export default function GlobeView() {
             <span className="font-bold" style={{ color: detail.color }}>
               {detail.title}
             </span>
-            <button onClick={() => pickRef.current(null)} className="text-slate-400" aria-label="關閉">
-              ✕
-            </button>
+            <CloseButton onClick={() => pickRef.current(null)} />
           </div>
           {detail.lines.map((l) => (
             <div key={l}>{l}</div>
@@ -531,13 +530,7 @@ export default function GlobeView() {
                   >
                     ↓
                   </button>
-                  <button
-                    onClick={() => saveShots(removeShot(shots, s.id))}
-                    className="min-h-[32px] min-w-[28px] text-sm text-rose-300"
-                    aria-label="刪除"
-                  >
-                    ✕
-                  </button>
+                  <CloseButton onClick={() => saveShots(removeShot(shots, s.id))} label="刪除" className="text-rose-300" />
                 </div>
                 <div className="mt-1 flex items-center gap-2 pl-6 text-[0.6875rem] text-slate-400">
                   <span>{heightText(s.height)}</span>

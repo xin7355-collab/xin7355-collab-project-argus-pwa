@@ -17,6 +17,12 @@ declare module 'node:test' {
   export default test
 }
 
+// 只給「掃原始碼」的測試用（例如關閉鈕一律要用 CloseButton）：只宣告用到的兩個函式
+declare module 'node:fs' {
+  export function readFileSync(path: string | URL, encoding: 'utf8'): string
+  export function readdirSync(path: string | URL): string[]
+}
+
 declare module 'node:assert/strict' {
   interface AssertStrict {
     /** 值為假就拋錯。宣告成 asserts 才能在測試裡收窄型別。 */

@@ -76,7 +76,7 @@ function ModeHeader({ onEnd }: { onEnd: () => void }) {
         {(mode === 'ais' || mode === 'orbit') && (
           <button
             onClick={openGlobe}
-            className="shrink-0 rounded-full border border-slate-600 bg-slate-800/80 px-3 py-1.5 text-xs font-bold text-slate-200 active:scale-95"
+            className="min-h-[2.75rem] shrink-0 rounded-full border border-slate-600 bg-slate-800/80 px-4 text-sm font-bold text-slate-200 active:scale-95"
             aria-label="用 3D 地球看"
           >
             🌐 3D
@@ -84,7 +84,7 @@ function ModeHeader({ onEnd }: { onEnd: () => void }) {
         )}
         <button
           onClick={onEnd}
-          className="shrink-0 rounded-full border border-slate-600 bg-slate-800/80 px-3 py-1.5 text-xs font-bold text-slate-200 active:scale-95"
+          className="min-h-[2.75rem] shrink-0 rounded-full border border-slate-600 bg-slate-800/80 px-4 text-sm font-bold text-slate-200 active:scale-95"
           aria-label="結束這個模式，回到地圖"
         >
           ✕ 結束

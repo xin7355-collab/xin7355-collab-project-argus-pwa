@@ -439,7 +439,7 @@ export function RescueControls() {
           )}
           <button
             onClick={clear}
-            className="rounded border border-slate-600 px-3 py-1.5 text-xs text-slate-300 active:scale-95"
+            className="min-h-[2.75rem] rounded border border-slate-600 px-4 text-sm text-slate-300 active:scale-95"
           >
             ✕ 清除
           </button>

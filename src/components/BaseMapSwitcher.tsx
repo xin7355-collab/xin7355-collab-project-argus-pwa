@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTacticalStore } from '../store/tacticalStore'
 import { BASE_STYLES } from '../lib/basemaps'
 import { BaseStylePicker } from './BaseStylePicker'
+import { CloseButton } from './CloseButton'
 
 /**
  * 地圖右下角的底圖切換鈕（像 Google Maps 的「圖層」鈕）。
@@ -37,9 +38,7 @@ export function BaseMapSwitcher() {
           >
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-base font-bold text-slate-100">地圖類型</h2>
-              <button onClick={() => setOpen(false)} className="px-1 text-slate-400 active:scale-95" aria-label="關閉">
-                ✕
-              </button>
+              <CloseButton onClick={() => setOpen(false)} />
             </div>
             <BaseStylePicker onPicked={() => setOpen(false)} />
             <button
