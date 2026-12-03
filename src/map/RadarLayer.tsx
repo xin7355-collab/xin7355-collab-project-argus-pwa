@@ -8,6 +8,8 @@ import { lobeStructure } from '../lib/seaPropagation'
 import { WIND_FARMS } from '../lib/maritimeRef'
 import { fetchWindFarmsOsm, fetchWindTurbinesOsm, attachTurbines, type OsmWindFarm } from '../lib/windfarmOsm'
 import { windShadowFor, shadowPolygon, destPoint, DEFAULT_TIP_HEIGHT_M } from '../lib/windRadar'
+import { circleRing, type SeaShape } from '../lib/seaMask'
+import { createSeaCoverageLayer } from './SeaCoverageLayer'
 
 /**
  * 雷達涵蓋圖層：把使用者自建的雷達站畫成涵蓋圈（依雷達地平線＋目標高度）。
@@ -19,6 +21,7 @@ export function RadarLayer({ map }: { map: L.Map }) {
   const gap = useTacticalStore((s) => s.showRadarGap)
   const terrainRings = useTacticalStore((s) => s.radarTerrainRings)
   const showTerrain = useTacticalStore((s) => s.showRadarTerrain)
+  const seaOnly = useTacticalStore((s) => s.radarSeaOnly)
   const locked = useTacticalStore((s) => s.secureHasLock && !s.secureUnlocked)
   const setOpenTool = useTacticalStore((s) => s.setOpenTool)
   const setEditingId = useTacticalStore((s) => s.setRadarEditingId)
@@ -43,6 +46,8 @@ export function RadarLayer({ map }: { map: L.Map }) {
     if (!show || locked) return
     const g = L.layerGroup().addTo(map)
     groupRef.current = g
+    // 只畫海上：各站的涵蓋先收集起來，最後交給一格一格畫、會擦掉陸地的圖層
+    const seaShapes: SeaShape[] = []
     for (const s of sites) {
       const color = radarColor(s.type)
       const cov = radarCoverage(s)
@@ -120,7 +125,9 @@ export function RadarLayer({ map }: { map: L.Map }) {
       }
       // 涵蓋：地形遮蔽多邊形（若已算）或圓圈
       const tRing = terrainRings[s.id]
-      if (showTerrain && tRing && tRing.length >= 3) {
+      if (seaOnly) {
+        seaShapes.push({ ring: showTerrain && tRing && tRing.length >= 3 ? tRing : circleRing(s.lat, s.lng, km * 1000, 128), color })
+      } else if (showTerrain && tRing && tRing.length >= 3) {
         L.polygon(tRing, { color, weight: 2, opacity: 0.9, fillColor: color, fillOpacity: 0.08, lineJoin: 'round' }).addTo(g)
       } else {
         L.circle([s.lat, s.lng], {
@@ -150,17 +157,29 @@ export function RadarLayer({ map }: { map: L.Map }) {
       marker
         .bindTooltip(
           `📡 ${s.name}｜涵蓋 ${formatDistBoth(km, unit)}（${limitText}；地平線 ${formatDist(horizon, unit)}` +
-            `${Number.isFinite(cov.powerKm) ? `／功率 ${formatDist(cov.powerKm, unit)}` : ''}）· 點我編輯`,
+            `${Number.isFinite(cov.powerKm) ? `／功率 ${formatDist(cov.powerKm, unit)}` : ''}）${seaOnly ? '｜只畫海上' : ''} · 點我編輯`,
           { direction: 'top', offset: [0, -14] },
         )
         .addTo(g)
+    }
+    if (seaShapes.length) {
+      let warned = false
+      createSeaCoverageLayer(seaShapes, {
+        fill: 0.2,
+        className: 'radar-sea',
+        onDemFail: () => {
+          if (warned) return
+          warned = true
+          useTacticalStore.getState().setStatus('🌊 只畫海上：有幾塊地形圖磚抓不到，那幾塊先海陸都畫（有網路後縮放一下地圖就會重畫）')
+        },
+      }).addTo(g)
     }
     return () => {
       g.clearLayers()
       map.removeLayer(g)
       groupRef.current = null
     }
-  }, [show, sites, gap, terrainRings, showTerrain, locked, setOpenTool, setEditingId, unit, map])
+  }, [show, sites, gap, terrainRings, showTerrain, seaOnly, locked, setOpenTool, setEditingId, unit, map])
 
   return null
 }

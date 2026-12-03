@@ -177,6 +177,8 @@ export interface IrSettings {
   sensor: 'thermal' | 'visible' | 'both'
   /** 畫法：notch＝缺角（只畫看得到的，盲區、轉不到的方位留空）；cause＝看不到的也照原因上色。只影響顯示。 */
   drawMode: 'notch' | 'cause'
+  /** 只畫海上（預設）：陸地上的部分不畫，看外海用。只影響顯示。 */
+  seaOnly: boolean
 }
 
 export const IR_DEFAULT_SETTINGS: IrSettings = {
@@ -195,6 +197,7 @@ export const IR_DEFAULT_SETTINGS: IrSettings = {
   overlayOpacity: 0.7,
   sensor: 'thermal',
   drawMode: 'notch',
+  seaOnly: true,
 }
 
 export const IR_OPACITY = [
@@ -277,6 +280,21 @@ export function overRangeLenses(
   if (r.thermal.d > cap) out.push('thermal')
   if (r.visible && r.visible.d > cap) out.push('visible')
   return out
+}
+
+/**
+ * 一次把全部站台的偵測距離改成同一個值（公尺）；沒填的鏡頭不動。
+ * 辨認、識別交給 manualDri 照比例推（各站自己填過的辨認、識別會被蓋掉，這就是「全部套用」）。
+ */
+export function withRangeAll(list: IrStation[], r: { thermalM?: number; visibleM?: number }): IrStation[] {
+  const ok = (v?: number) => typeof v === 'number' && Number.isFinite(v) && v > 0
+  return list.map((s) =>
+    normalizeIrStation({
+      ...s,
+      ...(ok(r.thermalM) ? { thermalMode: 'manual' as const, thermalManual: { d: r.thermalM! } } : {}),
+      ...(ok(r.visibleM) ? { visibleManual: { d: r.visibleM! } } : {}),
+    }),
+  )
 }
 
 /** 方位在不在一組遮蔽方位裡（從 from 順時針到 to，可跨過正北）。 */
@@ -572,6 +590,8 @@ export function normalizeIrSettings(r: Partial<IrSettings> | null | undefined): 
     overlayOpacity: Math.max(0.2, Math.min(1, num(o.overlayOpacity, d.overlayOpacity))),
     sensor: o.sensor === 'visible' || o.sensor === 'both' ? o.sensor : 'thermal',
     drawMode: o.drawMode === 'cause' ? 'cause' : 'notch',
+    // 舊設定沒有這個欄位 → 照預設只畫海上；只有明確關掉（false）才海陸都畫
+    seaOnly: o.seaOnly !== false,
   }
 }
 

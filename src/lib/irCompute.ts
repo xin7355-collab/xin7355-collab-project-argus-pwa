@@ -26,7 +26,7 @@ export interface IrStationRun {
 
 /** 設定裡的「看哪個鏡頭、怎麼畫」。 */
 export function displayOf(s: IrSettings): DisplayOpts {
-  return { sensor: s.sensor, mode: s.drawMode }
+  return { sensor: s.sensor, mode: s.drawMode, seaOnly: s.seaOnly }
 }
 
 export function stationBbox(lat: number, lng: number, radiusM: number): Bbox {
@@ -81,11 +81,12 @@ export function planIrRun(stations: IrStation[], s: IrSettings): IrStationRun[] 
 
 /** 輸入沒變就不用重算；變了面板要提醒「按重新計算」。 */
 export function irInputsKey(stations: IrStation[], s: IrSettings, manual: ManualShape[] = []): string {
-  // 濃淡、看哪個鏡頭、畫法只影響顯示（換了只重畫）；目前天氣只有選它的時候才算數
-  const { live, overlayOpacity, sensor, drawMode, ...rest } = s
+  // 濃淡、看哪個鏡頭、畫法、只畫海上只影響顯示（換了只重畫）；目前天氣只有選它的時候才算數
+  const { live, overlayOpacity, sensor, drawMode, seaOnly, ...rest } = s
   void overlayOpacity
   void sensor
   void drawMode
+  void seaOnly
   return JSON.stringify({ st: stations.filter((x) => !x.off), s: rest, live: s.weatherId === 'live' ? live : null, m: manual })
 }
 

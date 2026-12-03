@@ -14,6 +14,7 @@ import {
   irContrast,
   stationRanges,
   overRangeLenses,
+  withRangeAll,
   IR_MAX_RANGE_M,
   nearBlindRadiusM,
   horizonM,
@@ -38,6 +39,7 @@ import { saveOrShareText, saveResultMsg } from '../lib/fileShare'
 import { CoordField } from './CoordField'
 import { runIrCoverage, stopIrCoverage, seaShares, redrawIrCoverage } from './irRunner'
 import { CloseButton } from './CloseButton'
+import { ImportStationsButton } from './ImportStationsButton'
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 const pct = (v: number) => `${v >= 0.095 ? Math.round(v * 100) : (v * 100).toFixed(1)}%`
@@ -91,6 +93,82 @@ function OverRangeNote({ lenses, cap, who }: { lenses: ('thermal' | 'visible')[]
       ⚠ {who ? `${who}：` : ''}
       {names}超過 {cap}，地圖只畫到 {cap}（再遠手機算不動）。
     </div>
+  )
+}
+
+/**
+ * 📏 一次設定全部站台的偵測距離。匯入的站都是預設規格，不用一站一站改。
+ * 先按一次、再按「確定套用」才改（不用系統對話框）；各站之後還可以自己編輯。
+ */
+function IrRangeAll({ stations, capText }: { stations: IrStation[]; capText: string }) {
+  const replaceIrStations = useTacticalStore((s) => s.replaceIrStations)
+  const setStatus = useTacticalStore((s) => s.setStatus)
+  const [t, setT] = useState('')
+  const [v, setV] = useState('')
+  const [u, setU] = useState<RUnit>('km')
+  const [ask, setAsk] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const pos = (x: string) => {
+    const n = Number(x)
+    return x.trim() !== '' && Number.isFinite(n) && n > 0 ? n * UNIT_M[u] : undefined
+  }
+  const thermalM = pos(t)
+  const visibleM = pos(v)
+  const what = [thermalM ? `熱像偵測 ${t} ${UNIT_LABEL[u]}` : '', visibleM ? `可見光偵測 ${v} ${UNIT_LABEL[u]}` : ''].filter(Boolean).join('、')
+  const edit = (f: (x: string) => void) => (e: { target: { value: string } }) => {
+    f(e.target.value)
+    setAsk(false)
+    setNote(null)
+  }
+  const apply = () => {
+    if (!what) return
+    replaceIrStations(withRangeAll(stations, { thermalM, visibleM }))
+    setAsk(false)
+    setNote(`已把 ${stations.length} 站改成${what}。辨認、識別照偵測的 1/4、1/8 推，要細調再一站一站編輯；改完記得重新計算。`)
+    setStatus(`🌡️ 已把 ${stations.length} 座紅外線站台改成${what}`)
+  }
+  return (
+    <details className="rounded-lg border border-slate-700 bg-slate-900/40 px-3 py-2 text-xs text-slate-300">
+      <summary className="min-h-[2rem] cursor-pointer text-sm text-slate-200">📏 一次設定全部站台的距離（{stations.length} 站）</summary>
+      <div className="mt-2 flex flex-col gap-2">
+        <div className="grid grid-cols-[1fr_1fr_5.5rem] gap-1.5">
+          <Row label="熱像偵測">
+            <input type="number" inputMode="decimal" value={t} onChange={edit(setT)} placeholder="例：3" aria-label="全部站台的熱像偵測距離" className={inputCls} />
+          </Row>
+          <Row label="可見光偵測">
+            <input type="number" inputMode="decimal" value={v} onChange={edit(setV)} placeholder="沒有就空著" aria-label="全部站台的可見光偵測距離" className={inputCls} />
+          </Row>
+          <Row label="單位">
+            <select value={u} onChange={edit((x) => setU(x as RUnit))} aria-label="距離單位" className={inputCls}>
+              {(['m', 'km', 'nm'] as RUnit[]).map((x) => (
+                <option key={x} value={x}>
+                  {UNIT_LABEL[x]}
+                </option>
+              ))}
+            </select>
+          </Row>
+        </div>
+        <OverRangeNote lenses={overRangeLenses({ thermal: { d: thermalM ?? 0 }, visible: visibleM ? { d: visibleM } : null })} cap={capText} />
+        {!ask ? (
+          <button onClick={() => setAsk(true)} disabled={!what} className={`${btnCls} border-orange-400/70 text-orange-200`}>
+            套用到全部 {stations.length} 站
+          </button>
+        ) : (
+          <div className="flex flex-col gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/10 p-2">
+            <span className="text-amber-200">確定把 {stations.length} 站都改成{what}？各站自己填過的距離會被蓋掉。</span>
+            <div className="flex gap-1.5">
+              <button onClick={apply} className={`${btnCls} flex-1 border-amber-400 bg-amber-400/15 text-amber-200`}>
+                確定套用
+              </button>
+              <button onClick={() => setAsk(false)} className={`${btnCls} border-slate-600 text-slate-300`}>
+                取消
+              </button>
+            </div>
+          </div>
+        )}
+        {note && <p className="leading-relaxed text-emerald-300">✅ {note}</p>}
+      </div>
+    </details>
   )
 }
 
@@ -494,7 +572,8 @@ function IrStationPanelOpen() {
   const result = useMemo(() => {
     if (!coverage) return null
     const img = coverage.out.image
-    const counts = img.counts
+    // 只畫海上：統計也只算海面（陸地上看不看得到，對看外海沒意義）
+    const counts = settings.seaOnly ? img.seaCounts : img.counts
     let total = 0
     for (let i = 1; i < N_CLS; i++) if (i !== CLS.OBST_SELF) total += counts[i]
     const vis = counts[CLS.VIS_I] + counts[CLS.VIS_R] + counts[CLS.VIS_D]
@@ -514,11 +593,11 @@ function IrStationPanelOpen() {
       i: total ? counts[CLS.VIS_I] / total : 0,
       r: total ? counts[CLS.VIS_R] / total : 0,
       d: total ? counts[CLS.VIS_D] / total : 0,
-      sea: seaShares(img.seaCounts),
+      sea: settings.seaOnly ? null : seaShares(img.seaCounts),
       blind,
       empty: total === 0,
     }
-  }, [coverage])
+  }, [coverage, settings.seaOnly])
 
   const advisories = useMemo(() => {
     const out: { tone: 'warn' | 'info'; text: string }[] = []
@@ -585,6 +664,7 @@ function IrStationPanelOpen() {
         <div className="flex-1 overflow-y-auto px-4 py-3">
           {tab === 'stations' && (
             <div className="flex flex-col gap-3">
+              <ImportStationsButton />
               <details className="rounded-lg border border-slate-700 bg-slate-900/40 px-3 py-2 text-xs leading-relaxed text-slate-300">
                 <summary className="min-h-[2rem] cursor-pointer text-slate-200">這是什麼、怎麼算？</summary>
                 <p className="mt-1">
@@ -911,6 +991,8 @@ function IrStationPanelOpen() {
                 </div>
               )}
 
+              {stations.length >= 2 && <IrRangeAll stations={stations} capText={capText} />}
+
               <div className="flex gap-1.5">
                 <button onClick={exportBackup} disabled={!stations.length} className={`${btnCls} flex-1 border-slate-600 text-xs text-slate-300`}>
                   ⬇ 匯出備份
@@ -1159,9 +1241,16 @@ function IrStationPanelOpen() {
                         </select>
                       </Row>
                     </div>
+                    <Row label="範圍">
+                      <select value={settings.seaOnly ? 'sea' : 'all'} onChange={(e) => changeDisplay({ seaOnly: e.target.value === 'sea' })} aria-label="涵蓋範圍" className={inputCls}>
+                        <option value="sea">🌊 只畫海上（陸地不畫）</option>
+                        <option value="all">海陸都畫</option>
+                      </select>
+                    </Row>
                     <p className="text-[0.6875rem] leading-snug text-slate-400">
                       {settings.drawMode === 'notch' ? '缺角：只畫看得到的範圍，盲區、轉不到的方位留空，外框是每個方位最遠看得到的地方。' : '盲區上色：看不到的地方照原因上色（顏色見下面圖例）。'}
                       {settings.sensor === 'both' ? '兩個合併：每個距離取看得遠的那個鏡頭。' : ''}
+                      {settings.seaOnly ? '只畫海上：看外海用，陸地、內陸不畫，統計也只算海面（地形高度 0 公尺以下算海）。' : ''}
                     </p>
                   </div>
                   <div className="rounded-xl border border-slate-700 bg-slate-900/40 p-3 text-sm leading-relaxed text-slate-200">
@@ -1170,7 +1259,7 @@ function IrStationPanelOpen() {
                     ) : (
                       <>
                         <div>
-                          {sensorLabel}偵測範圍內約 <b>{result.areaKm2.toFixed(result.areaKm2 < 10 ? 1 : 0)} 平方公里</b>：看得到 <b className="text-emerald-300">{pct(result.vis)}</b>、看不到{' '}
+                          {sensorLabel}偵測範圍內{settings.seaOnly ? '的海面' : ''}約 <b>{result.areaKm2.toFixed(result.areaKm2 < 10 ? 1 : 0)} 平方公里</b>：看得到 <b className="text-emerald-300">{pct(result.vis)}</b>、看不到{' '}
                           <b className="text-rose-300">{pct(result.blindAll)}</b>
                           {result.wave > 0 && (
                             <>

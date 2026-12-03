@@ -10,14 +10,19 @@ import {
   antennaTopM,
   coverageKm,
   radarCoverage,
+  withMaxRangeAll,
+  shorterThanSpec,
+  type RadarSite,
   type RadarType,
 } from '../lib/radar'
+import type { DistUnit } from '../lib/units'
 import { terrainCoverage } from '../lib/terrain'
 import { elevation } from '../lib/elevation'
 import { formatDist, toUnit, fromUnit, unitLabel, nmToKm } from '../lib/units'
 import { lobeStructure, clutterLimitedInnerKm, SEA_STATES } from '../lib/seaPropagation'
 import { CoordField } from './CoordField'
 import { CloseButton } from './CloseButton'
+import { ImportStationsButton } from './ImportStationsButton'
 
 /** 常見天線離地高快捷（m）。 */
 const ANTENNA_PRESETS = [10, 25, 40, 60, 100]
@@ -42,6 +47,8 @@ export function RadarPanel() {
   const secureHasLock = useTacticalStore((s) => s.secureHasLock)
   const secureUnlocked = useTacticalStore((s) => s.secureUnlocked)
   const showRadarTerrain = useTacticalStore((s) => s.showRadarTerrain)
+  const radarSeaOnly = useTacticalStore((s) => s.radarSeaOnly)
+  const setRadarSeaOnly = useTacticalStore((s) => s.setRadarSeaOnly)
   const setShowRadarTerrain = useTacticalStore((s) => s.setShowRadarTerrain)
   const setRadarTerrainRing = useTacticalStore((s) => s.setRadarTerrainRing)
   const terrainBusy = useTacticalStore((s) => s.radarTerrainBusy)
@@ -269,6 +276,7 @@ export function RadarPanel() {
               放上你已知的雷達站，App 依<b>雷達地平線＋目標高度</b>算實際偵測距離。圈與圈的縫＝
               <b className="text-amber-300">死角</b>。資料只存你手機、不上傳、旁人看不到。
             </p>
+            <ImportStationsButton />
 
             {editingId && (
               <div className="mb-3 flex items-center justify-between rounded-lg border border-amber-400/50 bg-amber-400/10 px-2.5 py-1.5">
@@ -285,6 +293,20 @@ export function RadarPanel() {
 
             {/* 分析疊層開關 */}
             <div className="mb-3 flex flex-col gap-1.5">
+              <button
+                onClick={() => setRadarSeaOnly(!radarSeaOnly)}
+                className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-left active:scale-95 ${
+                  radarSeaOnly ? 'border-sky-500/60 bg-sky-500/10' : 'border-slate-700 bg-slate-900/50'
+                }`}
+              >
+                <span className={`mt-0.5 text-xs ${radarSeaOnly ? 'text-sky-300' : 'text-slate-500'}`}>{radarSeaOnly ? '☑' : '☐'}</span>
+                <span className="flex flex-col">
+                  <span className={`text-xs font-semibold ${radarSeaOnly ? 'text-sky-200' : 'text-slate-200'}`}>🌊 只畫海上（陸地不畫）</span>
+                  <span className="text-[0.625rem] text-slate-400">
+                    看外海用：涵蓋只畫在海面上，陸地、內陸不畫（地形高度 0 公尺以下算海）。關掉就畫完整的圓。
+                  </span>
+                </span>
+              </button>
               <button
                 onClick={() => setShowRadarGap(!showRadarGap)}
                 className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-left active:scale-95 ${
@@ -681,6 +703,8 @@ export function RadarPanel() {
               </div>
             </div>
 
+            {sites.length >= 2 && <RadarRangeAll sites={sites} unit={unit} />}
+
             {/* 已建站清單 */}
             {sites.length > 0 && (
               <div className="flex flex-col gap-1.5">
@@ -731,5 +755,88 @@ export function RadarPanel() {
         </div>
       )}
     </>
+  )
+}
+
+/**
+ * 📏 一次設定全部雷達站「可以打多遠」（規格量程）。匯入的站都是預設值，不用一站一站改。
+ * 先按一次、再按「確定套用」才改（不用系統對話框，手機上好按）；套用後點名被地平線卡住的站。
+ */
+function RadarRangeAll({ sites, unit }: { sites: RadarSite[]; unit: DistUnit }) {
+  const replaceRadarSites = useTacticalStore((s) => s.replaceRadarSites)
+  const setStatus = useTacticalStore((s) => s.setStatus)
+  const [v, setV] = useState('')
+  const [ask, setAsk] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const n = Number(v)
+  const km = Number.isFinite(n) && n > 0 ? fromUnit(n, unit) : null
+  const apply = () => {
+    if (!km) return
+    const next = withMaxRangeAll(sites, km)
+    replaceRadarSites(next)
+    setAsk(false)
+    const short = shorterThanSpec(next)
+    setNote(
+      short.length
+        ? `已套用。其中 ${short.length} 站被雷達地平線或功率卡住，實際涵蓋比 ${formatDist(km, unit)} 短（天線要更高才看得更遠）：` +
+            short
+              .slice(0, 6)
+              .map((x) => `${x.site.name} ${formatDist(x.km, unit)}`)
+              .join('、') +
+            (short.length > 6 ? '…' : '')
+        : `已套用：${sites.length} 站都畫到 ${formatDist(km, unit)}。`,
+    )
+    setStatus(`📡 已把 ${sites.length} 座雷達站的量程改成 ${formatDist(km, unit)}`)
+  }
+  return (
+    <details className="mb-3 rounded-lg border border-slate-700 bg-slate-900/40 px-3 py-2 text-xs text-slate-300">
+      <summary className="min-h-[2rem] cursor-pointer text-sm text-slate-200">📏 一次設定全部雷達站可以打多遠（{sites.length} 站）</summary>
+      <div className="mt-2 flex flex-col gap-2">
+        <label className="flex items-center gap-2">
+          <span className="shrink-0">量程</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            value={v}
+            onChange={(e) => {
+              setV(e.target.value)
+              setAsk(false)
+              setNote(null)
+            }}
+            placeholder="例：24"
+            aria-label="全部雷達站的量程"
+            className="min-h-[2.75rem] w-28 rounded-lg border border-slate-600 bg-slate-800 px-2.5 text-sm text-slate-100"
+          />
+          <span>{unitLabel(unit)}</span>
+        </label>
+        {!ask ? (
+          <button
+            onClick={() => setAsk(true)}
+            disabled={!km}
+            className="min-h-[2.75rem] rounded-lg border border-tactical-cyan/60 px-3 text-sm font-semibold text-tactical-cyan active:scale-95 disabled:opacity-50"
+          >
+            套用到全部 {sites.length} 站
+          </button>
+        ) : (
+          <div className="flex flex-col gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/10 p-2">
+            <span className="text-amber-200">
+              確定把 {sites.length} 站的量程都改成 {km ? formatDist(km, unit) : ''}？各站原本填的會被蓋掉（之後還可以一站一站改）。
+            </span>
+            <div className="flex gap-1.5">
+              <button onClick={apply} className="min-h-[2.75rem] flex-1 rounded-lg border border-amber-400 bg-amber-400/15 text-sm font-semibold text-amber-200 active:scale-95">
+                確定套用
+              </button>
+              <button onClick={() => setAsk(false)} className="min-h-[2.75rem] rounded-lg border border-slate-600 px-3 text-sm text-slate-300 active:scale-95">
+                取消
+              </button>
+            </div>
+          </div>
+        )}
+        {note && <p className="leading-relaxed text-emerald-300">✅ {note}</p>}
+        <p className="text-[0.6875rem] leading-relaxed text-slate-400">
+          實際涵蓋取「雷達地平線、功率、量程」最小的。天線低的站被地平線卡住，量程填再大也不會畫得更遠。
+        </p>
+      </div>
+    </details>
   )
 }

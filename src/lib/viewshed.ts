@@ -499,6 +499,8 @@ export interface DisplayOpts {
   sensor: SensorSel
   /** notch＝缺角（只畫看得到的）；cause＝看不到的也照原因上色。 */
   mode: 'notch' | 'cause'
+  /** 只畫海上：陸地（地形高度 > 0）的像素不上色；統計照算，海面另有 seaCounts。 */
+  seaOnly?: boolean
 }
 
 export const DEFAULT_DISPLAY: DisplayOpts = { sensor: 'thermal', mode: 'cause' }
@@ -644,6 +646,7 @@ export function renderViewshed(results: ViewshedResult[], opts: { maxPx?: number
   const maxPx = opts.maxPx ?? 1536
   const minM = opts.minMPerPx ?? 2
   const display = opts.display ?? DEFAULT_DISPLAY
+  const seaOnly = display.seaOnly === true
   let s = Infinity
   let n = -Infinity
   let w = Infinity
@@ -711,6 +714,7 @@ export function renderViewshed(results: ViewshedResult[], opts: { maxPx?: number
       if (!best) continue
       counts[best]++
       if (bestSea) seaCounts[best]++
+      if (seaOnly && !bestSea) continue
       const c = pal[best]
       if (!c[3]) continue
       const o = (py * W + px) * 4

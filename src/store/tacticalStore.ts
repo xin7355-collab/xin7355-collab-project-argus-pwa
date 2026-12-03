@@ -37,7 +37,7 @@ import {
   type PoiGroup,
   type PoiPoint,
 } from '../lib/poi'
-import { loadRadar, persistRadar, newRadarId, type RadarSite } from '../lib/radar'
+import { loadRadar, persistRadar, newRadarId, loadRadarSeaOnly, persistRadarSeaOnly, type RadarSite } from '../lib/radar'
 import { loadRepeaters, persistRepeaters, newRepeaterId, type Repeater } from '../lib/radio'
 import { loadLookouts, persistLookouts, newLookoutId, type Lookout } from '../lib/lookout'
 import {
@@ -324,6 +324,8 @@ interface TacticalState {
   radarTerrainRings: Record<string, [number, number][]>
   /** 顯示雷達地形遮蔽（取代圓圈）。 */
   showRadarTerrain: boolean
+  /** 雷達涵蓋只畫海上（陸地不畫），預設開。 */
+  radarSeaOnly: boolean
   /** 離岸風電雷達雜波區：把離岸風電場標成雷達雜波/陰影（偵測可信度低）。 */
   showWindClutter: boolean
   /** 雷達地形計算中（與無線電的 terrainBusy 分開，避免互相卡住）。 */
@@ -548,6 +550,7 @@ interface TacticalState {
   setShowRadarGap: (v: boolean) => void
   setShowWindClutter: (v: boolean) => void
   setShowRadarTerrain: (v: boolean) => void
+  setRadarSeaOnly: (v: boolean) => void
   setRadarTerrainBusy: (v: boolean) => void
   setRadarTerrainRing: (id: string, ring: [number, number][]) => void
   clearRadarTerrain: () => void
@@ -590,6 +593,9 @@ interface TacticalState {
   openGalepostImport: (text: string | null) => void
   clearGpImportText: () => void
   importRadarSites: (list: Omit<RadarSite, 'id'>[]) => void
+  /** 整份換掉（「一次套用全部站台」用；只存一次，不要一站一站寫 localStorage）。 */
+  replaceRadarSites: (list: RadarSite[]) => void
+  replaceIrStations: (list: IrStation[]) => void
   setSeaStateField: (f: 'sst' | 'wave') => void
   setSeaStateRange: (r: { min: number; max: number } | null) => void
   setCwaTide: (t: TideEvent[] | null) => void
@@ -756,6 +762,7 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
   showWindClutter: false,
   radarTerrainRings: {},
   showRadarTerrain: false,
+  radarSeaOnly: loadRadarSeaOnly(),
   radarTerrainBusy: false,
   lookouts: loadLookouts(),
   lookoutTrash: [],
@@ -1089,6 +1096,10 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
   setShowRadarGap: (v) => set({ showRadarGap: v }),
   setShowWindClutter: (v) => set({ showWindClutter: v }),
   setShowRadarTerrain: (v) => set({ showRadarTerrain: v }),
+  setRadarSeaOnly: (v) => {
+    persistRadarSeaOnly(v)
+    set({ radarSeaOnly: v })
+  },
   setRadarTerrainBusy: (v) => set({ radarTerrainBusy: v }),
   setRadarTerrainRing: (id, ring) => set((st) => ({ radarTerrainRings: { ...st.radarTerrainRings, [id]: ring } })),
   clearRadarTerrain: () => set({ radarTerrainRings: {}, showRadarTerrain: false }),
@@ -1203,6 +1214,14 @@ export const useTacticalStore = create<TacticalState>((set, get) => ({
     const radarSites = [...get().radarSites, ...added]
     persistRadar(radarSites)
     set({ radarSites, showRadar: true })
+  },
+  replaceRadarSites: (radarSites) => {
+    persistRadar(radarSites)
+    set({ radarSites })
+  },
+  replaceIrStations: (irStations) => {
+    persistIrStations(irStations)
+    set({ irStations })
   },
   addIrManual: (m) => {
     const item = normalizeManual(m)

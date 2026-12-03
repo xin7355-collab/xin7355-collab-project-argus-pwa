@@ -96,18 +96,19 @@ export function LayerManager() {
               <h2 className="text-base font-bold text-tactical-cyan">
                 🗂️ 圖層{overlayCount > 0 && <span className="ml-1.5 text-[0.6875rem] font-normal text-slate-400">（開啟 {overlayCount}）</span>}
               </h2>
-              <div className="flex items-center gap-2">
-                {overlayCount > 0 && (
-                  <button
-                    onClick={clearAllOverlays}
-                    className="rounded border border-slate-600 px-2 py-1 text-[0.625rem] text-slate-300 active:scale-95"
-                  >
-                    全部關閉
-                  </button>
-                )}
-                <CloseButton onClick={() => setOpen(false)} />
-              </div>
+              <CloseButton onClick={() => setOpen(false)} />
             </div>
+            {/* 「全部關閉」以前跟 ✕ 擠在標題列右上，手指一偏就把圖層全關了：移到下一行左邊，離 ✕ 遠一點 */}
+            {overlayCount > 0 && (
+              <div className="mb-3 flex">
+                <button
+                  onClick={clearAllOverlays}
+                  className="min-h-[2.75rem] rounded-lg border border-slate-600 px-3 text-sm text-slate-300 active:scale-95"
+                >
+                  全部關閉（開啟中 {overlayCount} 個）
+                </button>
+              </div>
+            )}
 
             {/* 底圖：跟地圖上的切換鈕是同一個元件 */}
             <div className="mb-3">

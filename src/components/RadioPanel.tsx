@@ -24,6 +24,7 @@ import { WIND_FARMS } from '../lib/maritimeRef'
 import { saveOrShareText, saveResultMsg } from '../lib/fileShare'
 import { CoordField } from './CoordField'
 import { CloseButton } from './CloseButton'
+import { ImportStationsButton } from './ImportStationsButton'
 
 /** 常見天線高快捷（m）。 */
 const ANT_PRESETS = [10, 30, 50, 100, 300]
@@ -414,6 +415,7 @@ export function RadioPanel() {
             <p className="mb-3 text-[0.625rem] leading-relaxed text-slate-400">
               輸入中繼台資料，畫出<b>半透明覆蓋圈</b>（視距＋功率取小）。資料只存你手機、不上傳。
             </p>
+            <ImportStationsButton />
 
             {editingId && (
               <div className="mb-2 flex items-center justify-between rounded-lg border border-amber-400/50 bg-amber-400/10 px-2.5 py-1.5">

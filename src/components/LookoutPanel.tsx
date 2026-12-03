@@ -14,6 +14,7 @@ import { terrainCoverage } from '../lib/terrain'
 import { saveOrShareText, saveResultMsg } from '../lib/fileShare'
 import { CoordField } from './CoordField'
 import { CloseButton } from './CloseButton'
+import { ImportStationsButton } from './ImportStationsButton'
 
 const EYE_PRESETS = [2, 5, 10, 30, 100]
 
@@ -141,6 +142,7 @@ export function LookoutPanel() {
               沿岸/高地觀測點<b>看得到哪片海</b>：目視地平線＋辨識距離取小，再用地形切出
               <b>被岬角/山擋住的死角</b>——研判非法越界小艇可能鑽的縫。資料只存本機。
             </p>
+            <ImportStationsButton />
 
             <div className="flex flex-col gap-2 rounded-lg border border-slate-700 bg-slate-900/40 p-2.5">
               <input

@@ -46,6 +46,7 @@ import { IrStationLayer } from './IrStationLayer'
 import { RangeRingLayer } from './RangeRingLayer'
 import { InterceptLayer } from './InterceptLayer'
 import { MapInfoBar } from '../components/MapInfoBar'
+import { PickCoordLayer } from './PickCoordLayer'
 
 /**
  * MapContainer —— 唯一的地圖實體。
@@ -103,6 +104,14 @@ export function MapContainer() {
     <div className="absolute inset-0">
       <div ref={elRef} className="h-full w-full" />
       <div className="radar-vignette" />
+      {/* 畫面中心 ✛：左上角的座標就是這一點（以前只有 12% 透明的整條細線，看不出座標指哪裡） */}
+      <div className="map-center-mark" aria-hidden>
+        <svg width="30" height="30" viewBox="0 0 30 30">
+          <path d="M15 2v9M15 19v9M2 15h9M19 15h9" stroke="#0f172a" strokeWidth="4" strokeLinecap="round" />
+          <path d="M15 2v9M15 19v9M2 15h9M19 15h9" stroke="#22d3ee" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="15" cy="15" r="1.8" fill="#22d3ee" stroke="#0f172a" strokeWidth="1" />
+        </svg>
+      </div>
       {map && <BaseLayerControl map={map} />}
       {map && <LayerControl map={map} />}
       {map && <CompareLayer map={map} />}
@@ -147,6 +156,7 @@ export function MapContainer() {
       {map && <SearchMarkerLayer map={map} />}
       {map && <MeasureLayer map={map} />}
       {map && <MapInfoBar map={map} />}
+      {map && <PickCoordLayer map={map} />}
     </div>
   )
 }

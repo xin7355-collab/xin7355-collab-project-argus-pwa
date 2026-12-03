@@ -346,3 +346,24 @@ test('畫出來的類別：看得到的照距離分三級；超過鏡頭距離�
   assert.equal(displayClass(CLS.B_TERRAIN, 1000, dri), CLS.B_TERRAIN)
   assert.equal(displayClass(CLS.VIS, 100, null), CLS.NONE, '這站沒有這個鏡頭')
 })
+
+test('只畫海上：陸地那半（地形 > 0）不上色、海那半照畫；統計照算，海面另外記', () => {
+  // 西半邊是海（-5 m），東半邊是陸地（+2 m，平的，視線不受影響）
+  const dem = new DemMosaic(tiles(3000, (x) => (x < 0 ? -5 : 2)))
+  const r = computeViewshed(base(), dem, null, { rays: 720 })
+  const alphaAt = (img: ReturnType<typeof renderViewshed>, x: number, y: number) => {
+    const [lat, lng] = LL(x, y)
+    const px = Math.floor(((lng - img.bounds[0][1]) / (img.bounds[1][1] - img.bounds[0][1])) * img.w)
+    const merc = (a: number) => Math.log(Math.tan(Math.PI / 4 + (a * Math.PI) / 360))
+    const py = Math.floor(((merc(img.bounds[1][0]) - merc(lat)) / (merc(img.bounds[1][0]) - merc(img.bounds[0][0]))) * img.h)
+    return img.rgba[(py * img.w + px) * 4 + 3]
+  }
+  const sea = renderViewshed([r], { maxPx: 300, display: { sensor: 'thermal', mode: 'notch', seaOnly: true } })
+  const all = renderViewshed([r], { maxPx: 300, display: { sensor: 'thermal', mode: 'notch', seaOnly: false } })
+  assert.ok(alphaAt(sea, -1500, 0) > 0, '海上看得到的照畫')
+  assert.equal(alphaAt(sea, 1500, 0), 0, '陸地上不畫')
+  assert.ok(alphaAt(all, 1500, 0) > 0, '海陸都畫時陸地也有')
+  const sum = (a: Float64Array) => a.reduce((s, v) => s + v, 0)
+  assert.ok(Math.abs(sum(sea.counts) - sum(all.counts)) < 1, '只畫海上不影響統計')
+  assert.ok(sum(sea.seaCounts) > 0 && sum(sea.seaCounts) < sum(sea.counts) * 0.6, '海面約一半')
+})

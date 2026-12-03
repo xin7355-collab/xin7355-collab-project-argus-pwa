@@ -91,7 +91,8 @@ export function IrStationLayer({ map }: { map: L.Map }) {
     if (!show || !coverage) return
     const g = L.layerGroup().addTo(map)
     L.imageOverlay(coverage.imageUrl, coverage.out.image.bounds, { opacity, interactive: false, className: 'ir-overlay' }).addTo(g)
-    coverage.out.results.forEach((r) => {
+    // 只畫海上時不畫外框：外框是「每個方位最遠看得到的地方」，會一路畫進內陸
+    if (!settings.seaOnly) coverage.out.results.forEach((r) => {
       const dri = sensorDri(r, settings.sensor)
       const out = coverageOutline(r, dri, 1440)
       if (out.length < 3) return
@@ -102,7 +103,7 @@ export function IrStationLayer({ map }: { map: L.Map }) {
       g.remove()
       map.attributionControl.removeAttribution(ATTRIBUTION)
     }
-  }, [show, coverage, opacity, settings.sensor, map])
+  }, [show, coverage, opacity, settings.sensor, settings.seaOnly, map])
 
   // 手畫的障礙物與盲區
   useEffect(() => {
@@ -166,7 +167,7 @@ export function IrStationLayer({ map }: { map: L.Map }) {
     const km = (m: number) => formatDist(m / 1000, unit, m < 1852 ? 2 : 1)
     const onClick = (e: L.LeafletMouseEvent) => {
       const st = useTacticalStore.getState()
-      if (st.measuring) return
+      if (st.measuring || st.openTool === 'pickcoord') return
       if (st.irDraw) {
         st.addIrDrawPoint([e.latlng.lat, e.latlng.lng])
         return
@@ -185,6 +186,8 @@ export function IrStationLayer({ map }: { map: L.Map }) {
       const sensor = display.sensor === 'visible' ? '可見光' : display.sensor === 'both' ? '熱像＋可見光' : '熱像'
       box.appendChild(el('div', `${info.emoji} ${vis ? `${info.label}（${tLabel}・${sensor}）` : info.label}${best.sea ? '・海面' : ''}`, 'font-weight:700;margin-bottom:2px'))
       if (info.hint) box.appendChild(el('div', info.hint, 'color:#94a3b8;font-size:11px'))
+      // 點到陸地、又開著「只畫海上」：地圖上那裡是空的，要講為什麼，不然會以為沒算到
+      if (!best.sea && st.irSettings.seaOnly) box.appendChild(el('div', '🏝 這裡是陸地：開著「只畫海上」，地圖上不上色', 'color:#fde68a;font-size:11px'))
       for (const h of hit.all) {
         const run = cov.runs[h.station]
         const hi = CLASS_INFO[h.cls]

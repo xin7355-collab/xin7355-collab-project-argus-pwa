@@ -22,6 +22,7 @@ import {
   stationRanges,
   inBlindSector,
   overRangeLenses,
+  withRangeAll,
   IR_MAX_RANGE_M,
   IR_WEATHER,
   IR_DEFAULT_SETTINGS,
@@ -239,4 +240,25 @@ test('距離超過地圖上限要點名是哪個鏡頭；剛好等於上限不�
   const rg = stationRanges(st, irTarget('person'), IR_WEATHER[0], irContrast('normal'))
   assert.equal(rg.visible?.d, 60_000)
   assert.deepEqual(overRangeLenses(rg), ['visible'])
+})
+
+test('一次套用全部站台的距離：填了的鏡頭改成自己填、沒填的不動', () => {
+  const a = normalizeIrStation({ name: 'A', lat: 24, lng: 120, thermalMode: 'manual', thermalManual: { d: 1000, r: 900 } })
+  const b = normalizeIrStation({ name: 'B', lat: 24.1, lng: 120.1, visibleManual: { d: 2000 } })
+  const both = withRangeAll([a, b], { thermalM: 5000, visibleM: 8000 })
+  assert.deepEqual(both.map((s) => [s.thermalMode, s.thermalManual?.d, s.visibleManual?.d]), [['manual', 5000, 8000], ['manual', 5000, 8000]])
+  assert.equal(both[0].thermalManual?.r, undefined, '各站原本的辨認距離被蓋掉，交給 1/4 推')
+  assert.equal(both[0].id, a.id, 'id 不能變（不然變成新站）')
+  const onlyThermal = withRangeAll([a, b], { thermalM: 3000 })
+  assert.equal(onlyThermal[1].visibleManual?.d, 2000, '可見光沒填就不動')
+  assert.equal(onlyThermal[0].visibleManual, undefined)
+  const none = withRangeAll([a, b], { thermalM: 0, visibleM: Number.NaN })
+  assert.deepEqual(none.map((s) => [s.thermalManual?.d, s.visibleManual?.d]), [[1000, undefined], [undefined, 2000]])
+})
+
+test('只畫海上：預設開；舊設定沒有這個欄位也算開；只有明確關掉才海陸都畫', () => {
+  assert.equal(IR_DEFAULT_SETTINGS.seaOnly, true)
+  assert.equal(normalizeIrSettings({}).seaOnly, true)
+  assert.equal(normalizeIrSettings({ seaOnly: 'x' as never }).seaOnly, true)
+  assert.equal(normalizeIrSettings({ seaOnly: false }).seaOnly, false)
 })

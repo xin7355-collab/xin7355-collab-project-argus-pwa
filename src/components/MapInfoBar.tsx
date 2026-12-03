@@ -16,6 +16,11 @@ export function MapInfoBar({ map }: { map: L.Map }) {
   const vessels = useTacticalStore((s) => s.vessels)
   const aisUsable = useTacticalStore((s) => s.aisUsable)
   const aisAgeMs = useTacticalStore((s) => s.aisAgeMs)
+  // 涵蓋圖只畫海上時，地圖上直接講：陸地上空白不是「沒算到」
+  const radarSea = useTacticalStore(
+    (s) => s.showRadar && s.radarSeaOnly && !(s.secureHasLock && !s.secureUnlocked) && s.radarSites.some((x) => !x.off),
+  )
+  const irSea = useTacticalStore((s) => s.showIr && s.irSettings.seaOnly && s.irCoverage !== null)
   const [center, setCenter] = useState<{ lat: number; lng: number; zoom: number }>(() => {
     const c = map.getCenter()
     return { lat: c.lat, lng: c.lng, zoom: map.getZoom() }
@@ -84,8 +89,13 @@ export function MapInfoBar({ map }: { map: L.Map }) {
   return (
     <div className="map-info-pos pointer-events-none absolute left-3 z-[1000] flex flex-col gap-0.5">
       <span className="w-fit rounded bg-slate-900/80 px-2 py-0.5 font-mono text-[0.6875rem] text-tactical-cyan">
-        ◎ {coord} · z{Math.round(center.zoom)}
+        ✛ 畫面中心 {coord} · z{Math.round(center.zoom)}
       </span>
+      {(radarSea || irSea) && (
+        <span className="w-fit rounded bg-slate-900/80 px-2 py-0.5 text-[0.6875rem] text-sky-200">
+          🌊 {[radarSea ? '雷達' : '', irSea ? '紅外線' : ''].filter(Boolean).join('、')}涵蓋只畫海上，陸地不畫
+        </span>
+      )}
       {imgTime && (
         <span className="w-fit rounded bg-slate-900/80 px-2 py-0.5 font-mono text-[0.625rem] text-amber-300">{imgTime}</span>
       )}

@@ -446,6 +446,18 @@ html.sheet-tall .leaflet-bottom {
   height: 1px;
 }
 
+/* 畫面中心 ✛（跟左上角「✛ 畫面中心」的座標同一點）：疊在暗角之上、按鈕之下，不擋手指 */
+.map-center-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 401;
+}
+
 /* AIS 船舶三角形（依航向旋轉） */
 .ais-vessel {
   font-size: 18px;

@@ -205,6 +205,23 @@ export function coverageKm(s: RadarSite): number {
   return radarCoverage(s).km
 }
 
+/** 一次把全部雷達站「可以打多遠」（規格量程，km）改成同一個值（匯入的站都是預設值，不用一站一站改）。 */
+export function withMaxRangeAll(sites: RadarSite[], km: number): RadarSite[] {
+  return sites.map((s) => ({ ...s, maxRangeKm: km }))
+}
+
+/**
+ * 實際涵蓋比量程短的站（被雷達地平線或功率卡住）。套用後要講：
+ * 天線低的站量程填再大也畫不遠，不講的話使用者會以為「套用沒生效」。
+ */
+export function shorterThanSpec(sites: RadarSite[]): { site: RadarSite; km: number; limit: RadarCoverage['limit'] }[] {
+  return sites
+    .filter((s) => !s.off)
+    .map((s) => ({ site: s, cov: radarCoverage(s) }))
+    .filter((x) => x.cov.limit !== 'spec')
+    .map((x) => ({ site: x.site, km: x.cov.km, limit: x.cov.limit }))
+}
+
 const LS_KEY = 'argus.radar.v1'
 
 /** 補預設，避免舊/損壞紀錄缺欄位→coverageKm NaN→Leaflet 半徑 NaN。 */
@@ -249,6 +266,25 @@ export function persistRadar(sites: RadarSite[]) {
     localStorage.setItem(LS_KEY, JSON.stringify(sites))
   } catch {
     /* ignore quota */
+  }
+}
+
+const LS_SEA_ONLY = 'argus.radarSeaOnly.v1'
+
+/** 雷達涵蓋只畫海上（預設開；只有明確關過才海陸都畫）。 */
+export function loadRadarSeaOnly(): boolean {
+  try {
+    return localStorage.getItem(LS_SEA_ONLY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+export function persistRadarSeaOnly(v: boolean): void {
+  try {
+    localStorage.setItem(LS_SEA_ONLY, v ? '1' : '0')
+  } catch {
+    /* 私密瀏覽：這次照用，下次回預設 */
   }
 }
 
